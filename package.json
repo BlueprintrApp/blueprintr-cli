@@ -1,0 +1,29 @@
+{
+  "name": "blueprintr-cli",
+  "version": "1.0.0",
+  "description": "Discover npm packages and install them into JavaScript projects",
+  "type": "module",
+  "bin": {
+    "blueprintr": "./dist/cli.js"
+  },
+  "files": [
+    "dist/cli.js",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "npm run typecheck && esbuild src/cli.ts --bundle --platform=node --format=esm --target=node22 --external:chalk --external:commander --external:ora --external:prompts --outfile=dist/cli.js",
+    "cli": "node dist/cli.js",
+    "lint": "oxlint --config ../../oxlint.config.json src",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepack": "npm run build"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "chalk": "^6.0.0",
+    "commander": "^15.0.0",
+    "ora": "^9.4.1",
+    "prompts": "^2.4.2"
+  }
+}
