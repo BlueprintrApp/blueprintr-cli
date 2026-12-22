@@ -1,8 +1,8 @@
 import path from 'node:path';
-import { detectPackageManager, getInstallCommand } from '@blueprintr/core/package-manager';
-import { validateProject } from '@blueprintr/core/project';
-import { searchNpmPackages } from '@blueprintr/core/npm-registry';
-import type { NpmSearchResult } from '@blueprintr/core/npm-registry';
+import { detectPackageManager, getInstallCommand } from 'blueprintr-core/package-manager';
+import { validateProject } from 'blueprintr-core/project';
+import { searchNpmPackages } from 'blueprintr-core/npm-registry';
+import type { NpmSearchResult } from 'blueprintr-core/npm-registry';
 import type { InstallOptions, InstallerAdapter } from '../types.js';
 
 function inspectProject(projectPath = process.cwd(), options: InstallOptions = {}) {
