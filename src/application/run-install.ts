@@ -1,19 +1,19 @@
 import { spawn } from 'node:child_process';
-import type { InstallPlan } from '../ecosystems/types.js';
-
-/** Package-manager executables this CLI is allowed to start (with the Windows `.cmd` shim). */
-const INSTALLER_COMMAND = /^(?:npm|pnpm|yarn|bun)(?:\.cmd)?$/;
+import type { CommandPlan } from '../ecosystems/types.js';
+import { isAllowedExecutable } from './allowed-commands.js';
 
 /**
- * Plain tokens only: flags, subcommands and npm specs such as `react@^18.2.0` or `@scope/pkg@1`.
- * Quotes, shell metacharacters and whitespace are rejected, so the Windows `cmd.exe`
- * quoting below can never be broken out of.
+ * Plain tokens only: flags, subcommands and package specs such as `react@^18.2.0`,
+ * `requests==2.34.2`, `monolog/monolog:3.14.0` or `HTTP::Tiny@0.088`. Quotes, shell
+ * metacharacters and whitespace are rejected, so the Windows `cmd.exe` quoting below can never
+ * be broken out of.
  */
 const SAFE_ARGUMENT = /^[A-Za-z0-9@._~^+/=:-]+$/;
 
-function isValidPlan(plan: InstallPlan): boolean {
+function isValidPlan(plan: CommandPlan): boolean {
   return (
     Boolean(plan) &&
+    plan.kind === 'command' &&
     typeof plan.command === 'string' &&
     plan.command.length > 0 &&
     Array.isArray(plan.args) &&
@@ -23,14 +23,13 @@ function isValidPlan(plan: InstallPlan): boolean {
   );
 }
 
-function isSafePlan(plan: InstallPlan): boolean {
+function isSafePlan(plan: CommandPlan): boolean {
   return (
-    INSTALLER_COMMAND.test(plan.command) &&
-    plan.args.every((argument) => SAFE_ARGUMENT.test(argument))
+    isAllowedExecutable(plan.command) && plan.args.every((argument) => SAFE_ARGUMENT.test(argument))
   );
 }
 
-export function runInstall(plan: InstallPlan): Promise<InstallPlan> {
+export function runInstall(plan: CommandPlan): Promise<CommandPlan> {
   if (!isValidPlan(plan)) {
     return Promise.reject(new Error('The installer returned an invalid install plan.'));
   }
@@ -41,8 +40,9 @@ export function runInstall(plan: InstallPlan): Promise<InstallPlan> {
   const windows = process.platform === 'win32';
   const command = windows ? process.env.ComSpec || 'cmd.exe' : plan.command;
   const installer = plan.packageManager ?? plan.ecosystem;
-  // Windows runs the package manager's .cmd shim through cmd.exe. Every argument is validated
-  // above, so it contains no quotes and needs only plain double-quote wrapping.
+  // Windows runs the package manager through cmd.exe, which finds its .exe, .cmd or .bat file
+  // on PATH. Every argument is validated above, so it contains no quotes and needs only plain
+  // double-quote wrapping.
   const commandLine = [plan.command, ...plan.args.map((argument) => `"${argument}"`)].join(' ');
   const args = windows ? ['/d', '/s', '/c', commandLine] : plan.args;
 
