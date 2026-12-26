@@ -8,7 +8,7 @@ const cliPath = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 const windows = process.platform === 'win32';
 
 const tempDir = (name) =>
-  fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `blueprintr-${name}-`)));
+  fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `blueprintr-${name}-`)));
 
 export function makeProject(files = { 'package.json': '{"name":"demo"}' }) {
   const root = tempDir('project');
