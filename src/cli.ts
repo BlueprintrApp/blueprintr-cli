@@ -3,12 +3,17 @@
 import { createRequire } from 'node:module';
 import { Command } from 'commander';
 import chalk from 'chalk';
+import type { Action } from '@blueprintr/core/actions';
 import { getEcosystem, resolveEcosystemIds } from '@blueprintr/core/ecosystems';
 import { parsePackageSpec } from '@blueprintr/core/install';
-import { formatInfo } from './cli/info.js';
-import type { Action } from '@blueprintr/core/actions';
-import { resolveTargets, runAction, runForEach } from './application/project-actions.js';
+import {
+  resolveTargets,
+  runAction,
+  runForEach,
+  startFolder,
+} from './application/project-actions.js';
 import { InterruptedError } from './application/run-command.js';
+import { formatInfo } from './cli/info.js';
 import { detectProjectEcosystems, listEcosystems, resolveEcosystem } from './ecosystems/index.js';
 import {
   chooseEcosystem,
@@ -134,6 +139,7 @@ async function installEcosystem(
 
 /** Installs the named package, or opens the interactive search when none is given. */
 async function installTarget(packageSpec: string | undefined, options: CliOptions): Promise<void> {
+  startFolder(options.projectRoot);
   const ecosystem = await installEcosystem(options, !packageSpec);
   if (!ecosystem) return;
   if (packageSpec) {

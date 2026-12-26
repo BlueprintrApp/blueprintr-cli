@@ -33,7 +33,17 @@ export interface ActionOptions {
 }
 
 const hasManager = (ecosystem: string, manager: string): boolean =>
-  listManagers(ecosystem).some((entry) => entry.id === manager.toLowerCase());
+  listManagers(ecosystem).some((entry) => entry.id === manager);
+
+/**
+ * The folder to start from. It must exist: project detection looks in parent folders too, so a
+ * mistyped --project-root would otherwise change another project.
+ */
+export function startFolder(projectRoot?: string): string {
+  const folder = path.resolve(projectRoot ?? process.cwd());
+  if (!fs.existsSync(folder)) throw new Error(`Project folder not found: ${folder}`);
+  return folder;
+}
 
 /** The one project of a chosen ecosystem, from the folder upward. */
 function chosenTarget(start: string, choice: string, manager?: string): ActionTarget {
@@ -58,10 +68,10 @@ function chosenTarget(start: string, choice: string, manager?: string): ActionTa
  * The projects an action is about: the one chosen with --ecosystem, else every language of the
  * nearest project folder. With --manager, languages that cannot use that manager are left out.
  */
-export function resolveTargets({ ecosystem, manager, projectRoot }: TargetOptions): ActionTarget[] {
-  const start = path.resolve(projectRoot ?? process.cwd());
-  // Detection looks in parent folders too, so a mistyped folder would find another project.
-  if (!fs.existsSync(start)) throw new Error(`Project folder not found: ${start}`);
+export function resolveTargets(options: TargetOptions): ActionTarget[] {
+  const { ecosystem } = options;
+  const manager = options.manager?.toLowerCase();
+  const start = startFolder(options.projectRoot);
   if (ecosystem) return [chosenTarget(start, ecosystem, manager)];
 
   const detected = detectProjectEcosystems(start);

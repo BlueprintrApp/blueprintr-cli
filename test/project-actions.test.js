@@ -104,6 +104,19 @@ test('Yarn 2 and newer gets its own commands', () => {
   assert.deepEqual(tools.calls()[0].args, ['info', '--name-only']);
 });
 
+test('--manager ignores letter case', () => {
+  for (const choice of [
+    ['-m', 'Yarn'],
+    ['-e', 'npm', '-m', 'YARN'],
+  ]) {
+    const tools = fakeTools({ yarn: {} });
+    const cwd = makeProject({ 'package.json': '{"packageManager":"yarn@4.9.1"}' });
+    runCli(['list', ...choice], { cwd, tools });
+
+    assert.deepEqual(tools.calls()[0]?.args, ['info', '--name-only'], choice.join(' '));
+  }
+});
+
 test('install without a package installs what the project declares', () => {
   const tools = fakeTools({ npm: {}, go: {} });
   const result = runCli(['install'], { cwd: makeProject(npmAndGo), tools });
@@ -158,11 +171,18 @@ test('outside a project, the message says where to run it', () => {
 
 test('a mistyped --project-root never falls back to a parent project', () => {
   const tools = fakeTools({ npm: {} });
-  const result = runCli(['install', '-C', './typo'], { cwd: makeProject(), tools });
+  for (const args of [
+    ['install'],
+    ['install', 'react'],
+    ['add', 'react'],
+    ['uninstall', 'react'],
+  ]) {
+    const result = runCli([...args, '-C', './typo'], { cwd: makeProject(), tools });
 
-  assert.equal(result.status, 1);
-  assert.deepEqual(tools.calls(), []);
-  assert.match(result.stderr, /✖ Project folder not found: .+typo/);
+    assert.equal(result.status, 1, args.join(' '));
+    assert.deepEqual(tools.calls(), [], args.join(' '));
+    assert.match(result.stderr, /✖ Project folder not found: .+typo/);
+  }
 });
 
 test('update covers one package or all of them', () => {
