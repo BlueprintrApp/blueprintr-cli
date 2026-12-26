@@ -15,17 +15,22 @@ check, update or remove packages.
 ## Goals
 
 1. Release what is already written, so that web and CLI work from the published core.
-2. Add `info`, `list`, `outdated`, `update` and `remove` to the CLI, with the same words in every language.
+2. Add `info`, `list`, `outdated`, `update`, `install` and `uninstall` to the CLI, with the same words in
+   every language.
 3. Keep all knowledge of package managers in core, so a new language is added once.
 
 ## Not in this work
 
 Each of these gets its own design later, in this order:
 
-1. `blueprintr apply <blueprint>`: install a package set saved on the web. It needs CLI sign-in.
-2. More languages: Swift, then C/C++ (vcpkg, Conan), then Julia.
+1. More commands: `audit` (known vulnerabilities), `why` (what pulled a package in) and `doctor` (which
+   tools are missing or too old).
+2. `blueprintr apply <blueprint>`: install a package set saved on the web. It needs CLI sign-in.
+3. More languages: Swift, then C/C++ (vcpkg, Conan), then Julia.
+4. A download that does not need Node.js, for example from blueprintr.tech. Python, Rust or Go developers
+   may not have Node, and today the CLI cannot run without it.
 
-Also left out: vulnerability checks, private registries, searching subfolders of a monorepo, and one
+Also left out: private registries, searching subfolders of a monorepo, and one
 shared JSON format for `list` and `outdated`.
 
 ## What would make this a failure
@@ -44,6 +49,26 @@ shared JSON format for `list` and `outdated`.
 | C. Read manifests and lockfiles ourselves | Core parses the files and asks each registry | Works without the tool installed. Means rebuilding version resolution for every language, and getting it wrong is easy |
 
 A matches how `add` already works. B can be added later, one tool at a time, without changing the commands.
+
+## Names (proposed, waiting for a decision)
+
+| Now | Proposed |
+|---|---|
+| `blueprintr-tech` | `@blueprintr/cli` |
+| `blueprintr-core` | `@blueprintr/core` |
+
+The command people type stays `blueprintr`. Both `blueprintr` and `blueprintr-cli` on npm belong to other
+packages, and `blueprintr-tech` does not say what it is. A scope (`@blueprintr/`) can only be published to by its
+owner, so every package under it is clearly ours.
+
+This needs an npm organization called `blueprintr`. No public package uses that scope, but only creating
+the organization proves the name is free. If it is taken, use `@blueprintrapp`, which matches the GitHub
+organization.
+
+Rename before the next release, while almost nobody depends on the old names. Publish under the new names,
+then mark the old packages as deprecated with a pointer to the new ones. Do not delete them.
+
+If this is approved, read `blueprintr-core` and `blueprintr-tech` below as the new names.
 
 ## Part 1: release what exists
 
@@ -66,13 +91,15 @@ blueprintr info <package>       details from the registry: version, license, lin
 blueprintr list                 packages this project uses
 blueprintr outdated             packages with a newer version
 blueprintr update [package]     update one package, or all of them
-blueprintr remove <package>     remove a package
+blueprintr install              install everything the project already declares
+blueprintr install <package>    the same as add
+blueprintr uninstall <package>  remove a package (remove also works)
 ```
 
 In a Python project that uses uv:
 
 ```text
-$ blueprintr remove requests
+$ blueprintr uninstall requests
 ◆ PyPI · uv
   uv remove requests
   …uv's own output…
@@ -102,6 +129,10 @@ $ blueprintr outdated
   can also exit with 1; their own error text is always shown.
 - **`update` follows the tool's own rules** about versions. Most stay inside the range the project
   declares. pip and the .NET CLI go to the newest version.
+- **`list` shows direct dependencies** where the tool can. `list --all` includes everything they pull in,
+  where the tool can show it.
+- **`install` with no package** runs for each language in the folder, like `list`. Today `blueprintr`
+  and `blueprintr add` without a package open the interactive search, and that stays.
 - **`update` and `remove` do not ask for confirmation**, the same as `add <package>` and the tools
   themselves. `--dry-run` prints the command and changes nothing.
 - **An unsupported action** says so, names what to do instead, exits with 1 and changes nothing:
@@ -140,6 +171,13 @@ $ blueprintr outdated
 | Mix | `mix deps` | `mix hex.outdated` | `mix deps.update X` / `mix deps.update --all` | — |
 | Maven, Gradle, sbt, rebar3, R tools, cpanm, cpanfile, Clojure CLI, Leiningen, Cabal, Stack | — | — | — | — |
 
+`blueprintr install` with no package runs: `npm install`, `pnpm install`, `yarn install`, `bun install`,
+`deno install`, `python -m pip install -r requirements.txt` (only when that file exists), `uv sync`,
+`poetry install`, `pipenv install`, `pdm install`, `pixi install`, `dotnet restore`, `cargo fetch`,
+`go mod download`, `composer install`, `bundle install`, `dart pub get`, `flutter pub get` or
+`mix deps.get`. These come from prior knowledge and have not been run for this design. The rest are
+unsupported at first.
+
 How far this table has been checked:
 
 - **Run for real:** `outdated` for npm, pnpm, uv, Cargo, Go, Composer and Bundler; `list` for npm, pnpm,
@@ -157,7 +195,7 @@ because they run build scripts or plugins just to print a list. They can be adde
 
 **core 1.2.0**
 
-- Each manager in `src/install.js` gains its `list`, `outdated`, `update` and `remove` arguments beside
+- Each manager in `src/install.js` gains its `list`, `outdated`, `update`, `install` and `remove` arguments beside
   its existing `add`. An action that is not defined is unsupported.
 - New function `getActionPlan({ ecosystem, manager, action, name })`. It returns the command, its
   arguments, its display text and the exit codes that mean success. For an unsupported action it throws
@@ -169,7 +207,7 @@ because they run build scripts or plugins just to print a list. They can be adde
 
 **cli 1.1.0**
 
-- The five commands are added in `src/cli.ts`, using the adapters and project detection from cli#1.
+- The new commands are added in `src/cli.ts`, using the adapters and project detection from cli#1.
 - `runInstall` becomes a general runner that accepts the plan's success codes. The allow-list and
   argument check still apply to everything it starts. `mix` joins the allow-list.
 - Tool output is passed straight through. No spinner runs while a tool is printing.
@@ -183,11 +221,11 @@ because they run build scripts or plugins just to print a list. They can be adde
 - **core:** for every manager and action, the exact arguments; unsupported actions; bad names.
 - **cli:** fake package managers on `PATH`, to check the command that runs, the folder, "outdated" exit
   codes, a missing tool, two languages in one folder, and `--dry-run` changing nothing.
-- **Real tools:** a CI job that runs list, outdated, update and remove in a small project for each tool,
+- **Real tools:** a CI job that runs install, list, outdated, update and remove in a small project for each tool,
   with the tools running side by side.
 - **Windows:** the CLI tests also run on Windows, because commands start differently there.
 
-Done when: the five commands work in a real project for every tool marked as supported, and web and
+Done when: the new commands work in a real project for every tool marked as supported, and web and
 CLI show the same coverage list.
 
 ## Order of work
