@@ -1,7 +1,7 @@
 import path from 'node:path';
-import { detectEcosystems } from 'blueprintr-core/detect';
-import { ECOSYSTEM_IDS, describeEcosystem, getEcosystem } from 'blueprintr-core/ecosystems';
-import type { EcosystemDescriptor } from 'blueprintr-core/ecosystems';
+import { detectEcosystems } from '@blueprintr/core/detect';
+import { ECOSYSTEM_IDS, describeEcosystem, getEcosystem } from '@blueprintr/core/ecosystems';
+import type { EcosystemDescriptor } from '@blueprintr/core/ecosystems';
 import { createAdapter } from './adapter.js';
 import type { AnyInstallerAdapter } from './types.js';
 

@@ -3,7 +3,7 @@
 import { createRequire } from 'node:module';
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { resolveEcosystemIds } from 'blueprintr-core/ecosystems';
+import { resolveEcosystemIds } from '@blueprintr/core/ecosystems';
 import { detectProjectEcosystems, listEcosystems, resolveEcosystem } from './ecosystems/index.js';
 import {
   chooseEcosystem,

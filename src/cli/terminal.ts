@@ -1,8 +1,8 @@
 import chalk from 'chalk';
 import ora from 'ora';
 import prompts from 'prompts';
-import { searchEcosystems } from 'blueprintr-core/ecosystems';
-import type { EcosystemSearchResult } from 'blueprintr-core/ecosystems';
+import { searchEcosystems } from '@blueprintr/core/ecosystems';
+import type { EcosystemSearchResult } from '@blueprintr/core/ecosystems';
 import { runInstall } from '../application/run-install.js';
 import { groupOptionalPlatformBinaries } from './package-groups.js';
 import type {

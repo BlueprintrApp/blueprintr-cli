@@ -1,5 +1,5 @@
 {
-  "name": "blueprintr-tech",
+  "name": "@blueprintr/cli",
   "version": "1.0.0",
   "description": "Search 16 package registries (npm, PyPI, Maven Central, NuGet, crates.io, Go, Packagist, RubyGems and more) and add packages to any project with its own package manager",
   "keywords": [
@@ -47,11 +47,11 @@
     "node": ">=22"
   },
   "dependencies": {
+    "@blueprintr/core": "^1.2.0",
     "chalk": "^6.0.0",
     "commander": "^15.0.0",
     "ora": "^9.4.1",
-    "prompts": "^2.4.2",
-    "blueprintr-core": "^1.0.0"
+    "prompts": "^2.4.2"
   },
   "repository": {
     "type": "git",

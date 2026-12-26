@@ -1,15 +1,15 @@
 import path from 'node:path';
-import { getEcosystem } from 'blueprintr-core/ecosystems';
-import type { PackageSummary } from 'blueprintr-core/ecosystems';
-import { findProject } from 'blueprintr-core/detect';
+import { getEcosystem } from '@blueprintr/core/ecosystems';
+import type { PackageSummary } from '@blueprintr/core/ecosystems';
+import { findProject } from '@blueprintr/core/detect';
 import {
   getInstallPlan,
   getManager,
   listManagers,
   parsePackageSpec,
-} from 'blueprintr-core/install';
-import { detectPackageManager } from 'blueprintr-core/package-manager';
-import { validateProject } from 'blueprintr-core/project';
+} from '@blueprintr/core/install';
+import { detectPackageManager } from '@blueprintr/core/package-manager';
+import { validateProject } from '@blueprintr/core/project';
 import type { InstallOptions, InstallPlan, InstallerAdapter, ProjectContext } from './types.js';
 
 /** The manifest each ecosystem expects, for "No … found" messages. */

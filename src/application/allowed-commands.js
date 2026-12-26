@@ -26,6 +26,7 @@ export const ALLOWED_EXECUTABLES = Object.freeze([
   'dart',
   'flutter',
   'cpanm',
+  'mix',
 ]);
 
 const INSTALLER_COMMAND = new RegExp(`^(?:${ALLOWED_EXECUTABLES.join('|')})(?:\\.cmd)?$`);

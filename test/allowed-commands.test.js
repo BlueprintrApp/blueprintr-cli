@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { COMMAND_EXECUTABLES } from 'blueprintr-core/install';
+import { COMMAND_EXECUTABLES } from '@blueprintr/core/install';
 import { ALLOWED_EXECUTABLES, isAllowedExecutable } from '../src/application/allowed-commands.js';
 
 test('every command core can plan is on the CLI allow-list', () => {
