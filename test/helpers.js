@@ -57,7 +57,7 @@ export function fakeTools(tools) {
 }
 
 /** Runs the built CLI in `cwd`, with only the given fake tools on PATH. */
-export function runCli(args, { cwd, tools }) {
+export function runCli(args, { cwd, tools, env: extra = {} }) {
   // Windows calls the variable Path; keep exactly one.
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PATH'),
@@ -66,6 +66,6 @@ export function runCli(args, { cwd, tools }) {
     cwd,
     encoding: 'utf8',
     timeout: 15000,
-    env: { ...env, PATH: tools.bin, NO_COLOR: '1' },
+    env: { ...env, PATH: tools.bin, NO_COLOR: '1', ...extra },
   });
 }

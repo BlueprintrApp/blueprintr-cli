@@ -3,7 +3,9 @@
 import { createRequire } from 'node:module';
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { resolveEcosystemIds } from '@blueprintr/core/ecosystems';
+import { getEcosystem, resolveEcosystemIds } from '@blueprintr/core/ecosystems';
+import { parsePackageSpec } from '@blueprintr/core/install';
+import { formatInfo } from './cli/info.js';
 import type { Action } from '@blueprintr/core/actions';
 import { resolveTargets, runAction, runForEach } from './application/project-actions.js';
 import { InterruptedError } from './application/run-command.js';
@@ -40,7 +42,7 @@ const program = new Command();
 
 program
   .name('blueprintr')
-  .description('Discover libraries in 16 package registries and add them to your project.')
+  .description('Search 16 package registries, and manage packages in any project.')
   .version(version)
   .option('-C, --project-root <path>', 'Target a project directory')
   .option(
@@ -183,6 +185,30 @@ program
       else printSearchResults(results, query);
       if (results.every((result) => result.status !== 'ok')) process.exitCode = 1;
     }),
+  );
+
+/** Shows one package's details from its registry. */
+async function showInfo(
+  packageName: string,
+  options: CliOptions & { json?: boolean },
+): Promise<void> {
+  const { name, version: requested } = parsePackageSpec(packageName);
+  if (requested) {
+    throw new Error(`info shows the newest stable version. Leave out the version: ${name}.`);
+  }
+  const chosen = await installEcosystem(options, true);
+  if (!chosen) return;
+  const { readme: _readme, ...details } = await getEcosystem(chosen.id).getPackage(name);
+  if (options.json) console.log(JSON.stringify(details, null, 2));
+  else console.log(formatInfo(details, chosen.label).join('\n'));
+}
+
+program
+  .command('info <package>')
+  .description('Show a package’s version, license and links')
+  .option('--json', 'Print the details as JSON')
+  .action((packageName: string, _localOptions: Record<string, unknown>, command: Command) =>
+    run(() => showInfo(packageName, commandOptions(command))),
   );
 
 program
