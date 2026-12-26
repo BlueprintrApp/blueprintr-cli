@@ -3,7 +3,7 @@ import ora from 'ora';
 import prompts from 'prompts';
 import { searchEcosystems } from '@blueprintr/core/ecosystems';
 import type { EcosystemSearchResult } from '@blueprintr/core/ecosystems';
-import { runInstall } from '../application/run-install.js';
+import { runCommand } from '../application/run-command.js';
 import { groupOptionalPlatformBinaries } from './package-groups.js';
 import type {
   CommandPlan,
@@ -338,15 +338,11 @@ function printInstallPlan(plan: InstallPlan): void {
 }
 
 async function installWithProgress(plan: CommandPlan): Promise<void> {
-  const manager = plan.packageManager ?? plan.ecosystem;
-  const spinner = ora(
-    `Installing ${chalk.bold(terminalText(plan.packageSpec))} with ${manager}…`,
-  ).start();
-  try {
-    await runInstall(plan);
-    spinner.succeed(`Added ${terminalText(plan.packageSpec)} to ${terminalText(plan.projectRoot)}`);
-  } catch (error) {
-    spinner.fail('Installation failed');
-    throw error;
-  }
+  const label = plan.packageManager ?? plan.ecosystem;
+  // Plain lines on stderr, not a spinner: the package manager prints in between.
+  console.error(`Installing ${chalk.bold(terminalText(plan.packageSpec))} with ${label}…`);
+  await runCommand({ ...plan, label });
+  console.error(
+    `${chalk.green('✔')} Added ${terminalText(plan.packageSpec)} to ${terminalText(plan.projectRoot)}`,
+  );
 }

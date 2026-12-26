@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { resolveEcosystemIds } from '@blueprintr/core/ecosystems';
+import { InterruptedError } from './application/run-command.js';
 import { detectProjectEcosystems, listEcosystems, resolveEcosystem } from './ecosystems/index.js';
 import {
   chooseEcosystem,
@@ -19,6 +20,8 @@ import type { AnyInstallerAdapter, InstallOptions } from './ecosystems/types.js'
 
 const { version } = createRequire(import.meta.url)('../package.json') as { version: string };
 
+/** The exit code shells use for a command that was stopped with Ctrl+C. */
+const INTERRUPTED = 130;
 const MIN_LIMIT = 1;
 const MAX_LIMIT = 30;
 
@@ -52,7 +55,7 @@ program
 function reportError(error: unknown): void {
   const message = error instanceof Error ? error.message : error;
   console.error(`${chalk.red('✖')} ${terminalText(message)}`);
-  process.exitCode = 1;
+  process.exitCode = error instanceof InterruptedError ? INTERRUPTED : 1;
 }
 
 /** Runs an action and reports any failure as one readable line instead of a stack trace. */
