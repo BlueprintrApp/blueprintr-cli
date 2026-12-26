@@ -1,11 +1,11 @@
-# blueprintr-tech
+# @blueprintr/cli
 
 Blueprintr CLI: search 16 package registries and add a package to your project with its own package manager. The command is `blueprintr`.
 
 Requires Node.js 22 or newer.
 
 ```sh
-npm install --global blueprintr-tech
+npm install --global @blueprintr/cli
 blueprintr search react
 blueprintr add react
 ```
@@ -60,7 +60,7 @@ Maven, Gradle, sbt, Mix, rebar3, Leiningen, the Clojure CLI, Cabal, Stack, R and
 
 Every command is built from plain arguments that are checked against each registry's naming rules, and only known package managers can be started.
 
-Package data comes live from each registry through [blueprintr-core](https://www.npmjs.com/package/blueprintr-core).
+Package data comes live from each registry through [@blueprintr/core](https://www.npmjs.com/package/@blueprintr/core).
 
 ## Development
 
