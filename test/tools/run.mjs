@@ -64,6 +64,9 @@ const TOOLS = {
     manager: 'yarn',
     yarn: 'berry',
     files: { 'package.json': packageJson({ packageManager: 'yarn@4.9.1' }), 'yarn.lock': '' },
+    setup: () => {
+      env.YARN_ENABLE_IMMUTABLE_INSTALLS = 'false'; // on CI, Yarn refuses to fill the empty lockfile
+    },
   },
   bun: { ...javascript, files: { 'package.json': packageJson({ packageManager: 'bun@1.2.0' }) } },
   deno: {

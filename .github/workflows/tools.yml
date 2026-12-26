@@ -13,7 +13,7 @@ permissions:
 jobs:
   tool:
     name: ${{ matrix.tool }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -31,8 +31,10 @@ jobs:
           - { tool: poetry, setup: pipx install poetry }
           - { tool: pipenv, setup: pipx install pipenv }
           - { tool: pdm, setup: pipx install pdm }
-          - { tool: conda, setup: echo "$CONDA/bin" >> "$GITHUB_PATH" }
+          # Ubuntu 26.04 images no longer include conda.
+          - { tool: conda, os: ubuntu-24.04, setup: echo "$CONDA/bin" >> "$GITHUB_PATH" }
           - tool: mamba
+            os: ubuntu-24.04
             setup: |
               sudo "$CONDA/bin/conda" install --yes --name base --channel conda-forge mamba
               echo "$CONDA/bin" >> "$GITHUB_PATH"
