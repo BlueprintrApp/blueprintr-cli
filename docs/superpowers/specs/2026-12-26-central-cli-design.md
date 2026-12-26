@@ -1,6 +1,6 @@
 # Central CLI: manage packages in any language
 
-Date: 2026-12-26. Status: draft, waiting for approval.
+Date: 2026-12-26. Status: approved 2026-12-26.
 Covers `blueprintr-core`, `blueprintr-cli` and `blueprintr-web`.
 
 ## Why
@@ -50,9 +50,9 @@ shared JSON format for `list` and `outdated`.
 
 A matches how `add` already works. B can be added later, one tool at a time, without changing the commands.
 
-## Names (proposed, waiting for a decision)
+## Names
 
-| Now | Proposed |
+| Before | Now |
 |---|---|
 | `blueprintr-tech` | `@blueprintr/cli` |
 | `blueprintr-core` | `@blueprintr/core` |
@@ -68,21 +68,21 @@ organization.
 Rename before the next release, while almost nobody depends on the old names. Publish under the new names,
 then mark the old packages as deprecated with a pointer to the new ones. Do not delete them.
 
-If this is approved, read `blueprintr-core` and `blueprintr-tech` below as the new names.
+The repositories keep their names: blueprintr-core, blueprintr-cli and blueprintr-web.
 
 ## Part 1: release what exists
 
 The order matters, because each step needs the one before it.
 
-1. Publish `blueprintr-core` 1.1.0 from `main`. **The npm account owner does this.**
+1. Publish `@blueprintr/core` 1.1.0, with the new name. **The npm account owner does this.**
 2. **web:** raise core to `^1.1.0` and update the lockfile. This fixes `main`, whose server imports
    `blueprintr-core/ecosystems`, which 1.0.0 does not have.
 3. **cli:** do the same on `feat/multi-ecosystem`, then merge cli#1 once CI is green.
-4. Publish `blueprintr-tech` 1.0.0. npm has only 0.0.1, so the web app's install instructions currently
+4. Publish `@blueprintr/cli` 1.0.0. npm has only the placeholder `blueprintr-tech` 0.0.1, so the web app's install instructions currently
    give people the old CLI. **The npm account owner does this.**
 
 Done when: CI is green on all three repos, and in a clean folder
-`npx blueprintr-tech search json -e all` gets answers from the registries.
+`npx @blueprintr/cli search json -e all` gets answers from the registries.
 
 ## Part 2: the commands
 
@@ -103,7 +103,7 @@ $ blueprintr uninstall requests
 ◆ PyPI · uv
   uv remove requests
   …uv's own output…
-✔ Removed requests
+✔ uv finished
 ```
 
 In a folder with both `package.json` and `go.mod`:
@@ -124,7 +124,9 @@ $ blueprintr outdated
   `remove` change files, so they ask which one, or need `--ecosystem` outside a terminal.
 - **`list` and `outdated` carry on** if one tool fails or is missing. They report it, show the rest, and
   exit with 1 at the end.
-- **Finding outdated packages is not an error.** npm, pnpm, Bundler and `mix hex.outdated` exit with 1
+- **It does not claim more than it knows.** `npm uninstall` succeeds even when the package was never
+  there, so Blueprintr says that the tool finished, not that the package is gone.
+- **Finding outdated packages is not an error.** npm, pnpm, Yarn 1, Bundler and `mix hex.outdated` exit with 1
   when they find some. Blueprintr reads that as success. The catch is that a real failure in those tools
   can also exit with 1; their own error text is always shown.
 - **`update` follows the tool's own rules** about versions. Most stay inside the range the project
@@ -154,20 +156,20 @@ $ blueprintr outdated
 | Bun | `bun pm ls` | `bun outdated` | `bun update X` / `bun update` | `bun remove X` |
 | Deno | `deno list --depth 0` | `deno outdated` | `deno update X` / `deno update` | `deno remove X` |
 | npx jsr | — | — | — | `npx jsr remove X` |
-| pip | `python -m pip list` | `python -m pip list --outdated` | `python -m pip install --upgrade X` / — | `python -m pip uninstall X` |
+| pip | `python -m pip list` | `python -m pip list --outdated` | `python -m pip install --upgrade X` / — | `python -m pip uninstall --yes X` |
 | uv | `uv tree --depth 1` | `uv tree --depth 1 --outdated` | `uv sync --upgrade-package X` / `uv sync --upgrade` | `uv remove X` |
 | Poetry | `poetry show --top-level` | `poetry show --top-level --outdated` | `poetry update X` / `poetry update` | `poetry remove X` |
 | Pipenv | `pipenv graph` | `pipenv update --outdated` | `pipenv update X` / `pipenv update` | `pipenv uninstall X` |
 | PDM | `pdm list` | `pdm outdated` | `pdm update X` / `pdm update` | `pdm remove X` |
 | conda, mamba | `conda list` | `conda update --all --dry-run` | `conda update X` / `conda update --all` | `conda remove X` |
-| pixi | `pixi list` | `pixi update --dry-run` | `pixi update X` / `pixi update` | `pixi remove X` |
+| pixi | `pixi list --explicit` | `pixi update --dry-run` | `pixi update X` / `pixi update` | `pixi remove X` |
 | .NET CLI | `dotnet list package` | `dotnet list package --outdated` | `dotnet add package X` / — | `dotnet remove package X` |
 | Cargo | `cargo tree --depth 1` | `cargo update --dry-run --verbose` | `cargo update X` / `cargo update` | `cargo remove X` |
 | Go | `go list -m all` | `go list -m -u all` | `go get -u X` / `go get -u ./...` | `go get X@none` |
 | Composer | `composer show --direct` | `composer outdated --direct` | `composer update X` / `composer update` | `composer remove X` |
 | Bundler | `bundle list` | `bundle outdated --only-explicit` | `bundle update X` / `bundle update --all` | `bundle remove X` |
-| gem | `gem list` | `gem outdated` | `gem update X` / `gem update` | `gem uninstall X` |
-| Dart, Flutter | `dart pub deps -s list` | `dart pub outdated` | `dart pub upgrade X` / `dart pub upgrade` | `dart pub remove X` |
+| gem | `gem list` | `gem outdated` | `gem update X` / `gem update` | `gem uninstall X --all --executables` |
+| Dart, Flutter | `dart pub deps -s compact` | `dart pub outdated` | `dart pub upgrade X` / `dart pub upgrade` | `dart pub remove X` |
 | Mix | `mix deps` | `mix hex.outdated` | `mix deps.update X` / `mix deps.update --all` | — |
 | Maven, Gradle, sbt, rebar3, R tools, cpanm, cpanfile, Clojure CLI, Leiningen, Cabal, Stack | — | — | — | — |
 
@@ -175,18 +177,17 @@ $ blueprintr outdated
 `deno install`, `python -m pip install -r requirements.txt` (only when that file exists), `uv sync`,
 `poetry install`, `pipenv install`, `pdm install`, `pixi install`, `dotnet restore`, `cargo fetch`,
 `go mod download`, `composer install`, `bundle install`, `dart pub get`, `flutter pub get` or
-`mix deps.get`. These come from prior knowledge and have not been run for this design. The rest are
-unsupported at first.
+`mix deps.get`. The rest are unsupported at first.
 
-How far this table has been checked:
+Every command above was run in a small real project on Linux on 2026-12-26, except Flutter, which has
+the same subcommands as Dart. Flutter must be run in CI before it ships; if it cannot be, it ships as "—".
+What that showed:
 
-- **Run for real:** `outdated` for npm, pnpm, uv, Cargo, Go, Composer and Bundler; `list` for npm, pnpm,
-  uv, Cargo, Composer and Bundler; `remove` for uv, Cargo, Go and Bundler; `uv sync --upgrade-package`.
-- **Command or flags seen in the tool's own help:** Yarn, Bun, Deno, jsr, Poetry, Pipenv, PDM, pip.
-- **From documentation or prior knowledge only:** conda, mamba, pixi, .NET, Dart, Flutter, Mix, and
-  whichever `gem`, Bun and Yarn details are not covered above.
-
-A row ships only after it has been run in a real project. If it cannot be, it ships as "—".
+- `pip uninstall` asks a question and fails outside a terminal, so it gets `--yes`.
+- `gem uninstall` asks which version when there are several. Outside a terminal it removes nothing and
+  still reports success, so it gets `--all --executables`, which removes every version.
+- `dotnet package update` updates everything, but it needs the .NET 10 SDK and exits with 2 when there is
+  nothing to do. The .NET row says "—" and points to it.
 
 Some tools in the last row do have partial commands, such as `mvn dependency:tree`. They are left out
 because they run build scripts or plugins just to print a list. They can be added later, one at a time.
