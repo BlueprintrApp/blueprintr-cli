@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import { fakeTools, makeProject, runCli } from './helpers.js';
 
@@ -161,4 +163,96 @@ test('a mistyped --project-root never falls back to a parent project', () => {
   assert.equal(result.status, 1);
   assert.deepEqual(tools.calls(), []);
   assert.match(result.stderr, /✖ Project folder not found: .+typo/);
+});
+
+test('update covers one package or all of them', () => {
+  const update = (...args) => {
+    const tools = fakeTools({ npm: {} });
+    const result = runCli(['update', ...args], { cwd: makeProject(), tools });
+    assert.equal(result.status, 0, result.stderr);
+    return tools.calls().map((call) => call.args);
+  };
+  assert.deepEqual(update('react'), [['update', 'react']]);
+  assert.deepEqual(update(), [['update']]);
+});
+
+test('uninstall and remove are the same command', () => {
+  for (const command of ['uninstall', 'remove']) {
+    const tools = fakeTools({ npm: {} });
+    const cwd = makeProject();
+    const result = runCli([command, 'react'], { cwd, tools });
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(tools.calls(), [{ tool: 'npm', args: ['uninstall', 'react'], cwd }]);
+  }
+});
+
+test('uninstall says only that the tool finished', () => {
+  const result = runCli(['uninstall', 'react'], {
+    cwd: makeProject(),
+    tools: fakeTools({ npm: {} }),
+  });
+
+  assert.match(result.stderr, /✔ npm finished/);
+  assert.doesNotMatch(result.stdout + result.stderr, /removed/i);
+});
+
+test('uninstall and update need one language', () => {
+  for (const args of [['uninstall', 'react'], ['update']]) {
+    const tools = fakeTools({ npm: {}, go: {} });
+    const result = runCli(args, { cwd: makeProject(npmAndGo), tools });
+
+    assert.equal(result.status, 1);
+    assert.deepEqual(tools.calls(), []);
+    assert.match(
+      result.stderr,
+      /more than one kind of project: npm \(package\.json\), go \(go\.mod\)/,
+    );
+    assert.match(result.stderr, /--ecosystem npm/);
+  }
+});
+
+test('--ecosystem or a manager only one language has settles which language', () => {
+  for (const choice of [
+    ['-e', 'go'],
+    ['-m', 'go'],
+  ]) {
+    const tools = fakeTools({ npm: {}, go: {} });
+    const result = runCli(['uninstall', 'github.com/gorilla/mux', ...choice], {
+      cwd: makeProject(npmAndGo),
+      tools,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(
+      tools.calls().map((call) => [call.tool, ...call.args]),
+      [['go', 'get', 'github.com/gorilla/mux@none']],
+    );
+  }
+});
+
+test('uninstall and update refuse a version and an option-like name', () => {
+  for (const command of ['uninstall', 'update']) {
+    const tools = fakeTools({ npm: {} });
+    const cwd = makeProject();
+    const versioned = runCli([command, 'react@18'], { cwd, tools });
+    const option = runCli([command, '--', '--global'], { cwd, tools });
+
+    assert.equal(versioned.status, 1);
+    assert.match(versioned.stderr, /✖ Give the package name without a version: react\./);
+    assert.equal(option.status, 1);
+    assert.match(option.stderr, /✖ Enter a valid npm package name/);
+    assert.deepEqual(tools.calls(), []);
+  }
+});
+
+test('a tool with no remove command explains what to do and changes nothing', () => {
+  const cwd = makeProject({ 'pom.xml': '<project/>' });
+  const result = runCli(['uninstall', 'junit:junit'], { cwd, tools: fakeTools({}) });
+
+  assert.equal(result.status, 1);
+  assert.match(
+    result.stderr,
+    /✖ Maven has no remove command\. Delete the dependency from pom\.xml\./,
+  );
+  assert.equal(fs.readFileSync(path.join(cwd, 'pom.xml'), 'utf8'), '<project/>');
 });

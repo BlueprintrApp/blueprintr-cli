@@ -16,6 +16,8 @@ export interface ActionTarget {
   label: string;
   manager: string;
   projectRoot: string;
+  /** The file that identified it, such as package.json; empty when it was chosen by name. */
+  marker: string;
 }
 
 export interface TargetOptions {
@@ -48,6 +50,7 @@ function chosenTarget(start: string, choice: string, manager?: string): ActionTa
     label,
     manager: project.packageManager ?? '',
     projectRoot: project.projectRoot,
+    marker: '',
   };
 }
 
@@ -76,6 +79,7 @@ export function resolveTargets({ ecosystem, manager, projectRoot }: TargetOption
     label: resolveEcosystem(entry.ecosystem).label,
     manager: manager ?? entry.manager,
     projectRoot: detected.root,
+    marker: entry.marker,
   }));
 }
 
