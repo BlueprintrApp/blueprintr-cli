@@ -2,6 +2,7 @@ import chalk from 'chalk';
 import ora from 'ora';
 import prompts from 'prompts';
 import { searchEcosystems } from '@blueprintr/core/ecosystems';
+import type { ActionPlan } from '@blueprintr/core/actions';
 import type { EcosystemSearchResult } from '@blueprintr/core/ecosystems';
 import { runCommand } from '../application/run-command.js';
 import { groupOptionalPlatformBinaries } from './package-groups.js';
@@ -330,11 +331,33 @@ function printInstallPlan(plan: InstallPlan): void {
     printSnippet(plan);
     return;
   }
+  printDryRun(plan);
+}
+
+/** The exact command, quoted argument by argument, without running it. */
+export function printDryRun(plan: { command: string; args: string[]; projectRoot: string }): void {
   console.log(chalk.yellow('Dry run — no changes made.'));
   console.log(
     `  ${plan.command} ${plan.args.map((argument) => JSON.stringify(argument)).join(' ')}`,
   );
   console.log(`  in ${plan.projectRoot}`);
+}
+
+/** Names the project and the command. On stderr, so piped output is only the tool's own. */
+export function printActionHeading(registry: string, plan: ActionPlan): void {
+  const title = registry === plan.managerLabel ? registry : `${registry} · ${plan.managerLabel}`;
+  console.error(`${chalk.cyan('◆')} ${chalk.bold(title)}`);
+  console.error(chalk.dim(`  ${plan.display}`));
+}
+
+/** Says only that the tool finished: some report success for a package that was never there. */
+export function printFinished(label: string): void {
+  console.error(`${chalk.green('✔')} ${label} finished`);
+}
+
+export function printError(error: unknown): void {
+  const message = error instanceof Error ? error.message : error;
+  console.error(`${chalk.red('✖')} ${terminalText(message)}`);
 }
 
 async function installWithProgress(plan: CommandPlan): Promise<void> {

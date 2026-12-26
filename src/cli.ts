@@ -4,17 +4,19 @@ import { createRequire } from 'node:module';
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { resolveEcosystemIds } from '@blueprintr/core/ecosystems';
+import type { Action } from '@blueprintr/core/actions';
+import { resolveTargets, runForEach } from './application/project-actions.js';
 import { InterruptedError } from './application/run-command.js';
 import { detectProjectEcosystems, listEcosystems, resolveEcosystem } from './ecosystems/index.js';
 import {
   chooseEcosystem,
   installFromCommand,
   interactiveInstall,
+  printError,
   printPackages,
   printSearchResults,
   searchManyWithProgress,
   searchWithProgress,
-  terminalText,
 } from './cli/terminal.js';
 import type { AnyInstallerAdapter, InstallOptions } from './ecosystems/types.js';
 
@@ -53,8 +55,7 @@ program
   .option('--dry-run', 'Show the install plan without changing the project');
 
 function reportError(error: unknown): void {
-  const message = error instanceof Error ? error.message : error;
-  console.error(`${chalk.red('✖')} ${terminalText(message)}`);
+  printError(error);
   process.exitCode = error instanceof InterruptedError ? INTERRUPTED : 1;
 }
 
@@ -177,6 +178,47 @@ program
   .action(
     (packageSpec: string | undefined, _localOptions: Record<string, unknown>, command: Command) =>
       run(() => installTarget(packageSpec, commandOptions<CliOptions>(command))),
+  );
+
+/** Runs a project-wide action for every language in the folder. */
+async function runEverywhere(
+  action: Action,
+  options: CliOptions & { all?: boolean },
+): Promise<void> {
+  const { all, dryRun } = options;
+  const succeeded = await runForEach(action, resolveTargets(options), {
+    ...(all ? { all } : {}),
+    ...(dryRun ? { dryRun } : {}),
+  });
+  if (!succeeded) process.exitCode = 1;
+}
+
+program
+  .command('list')
+  .description('List the packages this project uses')
+  .option('-a, --all', 'Include the packages they pull in')
+  .action((_localOptions: Record<string, unknown>, command: Command) =>
+    run(() => runEverywhere('list', commandOptions(command))),
+  );
+
+program
+  .command('outdated')
+  .description('Show packages with newer versions')
+  .action((_localOptions: Record<string, unknown>, command: Command) =>
+    run(() => runEverywhere('outdated', commandOptions(command))),
+  );
+
+program
+  .command('install [package]')
+  .description('Install everything the project declares, or add a package')
+  .action(
+    (packageSpec: string | undefined, _localOptions: Record<string, unknown>, command: Command) =>
+      run(() => {
+        const options = commandOptions<CliOptions>(command);
+        return packageSpec
+          ? installTarget(packageSpec, options)
+          : runEverywhere('install', options);
+      }),
   );
 
 program
