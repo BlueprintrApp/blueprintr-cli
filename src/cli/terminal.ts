@@ -1,13 +1,17 @@
 import chalk from 'chalk';
 import ora from 'ora';
 import prompts from 'prompts';
+import { searchEcosystems } from 'blueprintr-core/ecosystems';
+import type { EcosystemSearchResult } from 'blueprintr-core/ecosystems';
 import { runInstall } from '../application/run-install.js';
 import { groupOptionalPlatformBinaries } from './package-groups.js';
 import type {
+  CommandPlan,
   InstallOptions,
   InstallPlan,
   InstallerAdapter,
   ProjectContext,
+  SnippetPlan,
 } from '../ecosystems/types.js';
 
 const DEFAULT_RESULT_LIMIT = 10;
@@ -22,6 +26,16 @@ export function terminalText(value: unknown): string {
   );
 }
 
+/** Like terminalText, but keeps line breaks, for multi-line snippets. */
+function terminalLines(value: unknown): string[] {
+  return String(value ?? '')
+    .split(/\r?\n/)
+    .map((line) =>
+      // oxlint-disable-next-line no-control-regex -- strip unsafe terminal control and bidi characters
+      line.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f‪-‮⁦-⁩]/g, ' ').trimEnd(),
+    );
+}
+
 function compactText(value: unknown, maxLength = 88): string {
   const text = terminalText(value);
   return text.length > maxLength ? `${text.slice(0, maxLength - 1).trimEnd()}…` : text;
@@ -30,6 +44,9 @@ function compactText(value: unknown, maxLength = 88): string {
 function onCancel(): void {
   console.log(chalk.yellow('\nCancelled.'));
 }
+
+const searchLabel = (mode: 'keyword' | 'exact') =>
+  mode === 'exact' ? 'exact name lookup' : 'keyword search';
 
 export async function searchWithProgress<TPackage>(
   query: string,
@@ -41,12 +58,37 @@ export async function searchWithProgress<TPackage>(
   ).start();
   try {
     const packages = await ecosystem.search(query, limit);
-    spinner.succeed(packages.length ? `Found ${packages.length} packages` : 'No packages found');
+    spinner.succeed(
+      packages.length
+        ? `Found ${packages.length} packages`
+        : ecosystem.searchMode === 'exact'
+          ? `No ${ecosystem.label} package is named exactly ${terminalText(query)} (${ecosystem.label} offers exact name lookup only, such as ${ecosystem.nameExample})`
+          : 'No packages found',
+    );
     return packages;
   } catch (error) {
     spinner.fail(`${ecosystem.label} search failed`);
     throw error;
   }
+}
+
+/** Searches several registries at once; each answers, fails or times out on its own. */
+export async function searchManyWithProgress(
+  query: string,
+  limit: number,
+  ecosystems: string[],
+): Promise<EcosystemSearchResult[]> {
+  const spinner = ora(
+    `Searching ${ecosystems.length} registries for ${chalk.bold(terminalText(query))}…`,
+  ).start();
+  const { results } = await searchEcosystems(query, { ecosystems, size: limit });
+  const failed = results.filter((result) => result.status !== 'ok').length;
+  const found = results.reduce((total, result) => total + result.packages.length, 0);
+  const summary = `Found ${found} packages in ${results.length - failed} of ${results.length} registries`;
+  if (failed === results.length) spinner.fail('No registry answered');
+  else if (failed) spinner.warn(`${summary} · ${failed} did not answer`);
+  else spinner.succeed(summary);
+  return results;
 }
 
 export function printPackages(packages: unknown[], ecosystem: InstallerAdapter<unknown>): void {
@@ -60,6 +102,31 @@ export function printPackages(packages: unknown[], ecosystem: InstallerAdapter<u
     console.log(
       `  ${chalk.dim(`@next/swc platform binaries · ${hidden} variants grouped (installed by Next.js when needed)`)}`,
     );
+  }
+}
+
+/** One block per registry, in the order they were asked; results are never merged. */
+export function printSearchResults(results: EcosystemSearchResult[], query: string): void {
+  for (const result of results) {
+    console.log();
+    console.log(
+      `  ${chalk.bold(terminalText(result.name))} ${chalk.dim(`(${result.ecosystem}) · ${searchLabel(result.searchMode)}`)}`,
+    );
+    if (result.status !== 'ok') {
+      console.log(`    ${chalk.red('✖')} ${terminalText(result.error?.message ?? 'No answer.')}`);
+      continue;
+    }
+    if (!result.packages.length) {
+      console.log(
+        `    ${chalk.dim(result.searchMode === 'exact' ? `No package is named exactly ${terminalText(query)}.` : 'No matches.')}`,
+      );
+      continue;
+    }
+    for (const item of result.packages) {
+      const name = terminalText(item.version ? `${item.name}@${item.version}` : item.name);
+      const description = compactText(item.description, 76);
+      console.log(`    ${chalk.cyan(name)}${description ? chalk.dim(` · ${description}`) : ''}`);
+    }
   }
 }
 
@@ -91,17 +158,40 @@ async function confirmPrompt(message: string): Promise<boolean | undefined> {
   return confirmed;
 }
 
+/** Asks which ecosystem to use when a folder holds more than one kind of project. */
+export async function chooseEcosystem(
+  choices: { id: string; label: string; marker: string }[],
+): Promise<string | undefined> {
+  const { ecosystem } = (await prompts(
+    {
+      type: 'select',
+      name: 'ecosystem',
+      message: 'This folder has more than one kind of project. Which one?',
+      choices: choices.map((choice) => ({
+        title: `${terminalText(choice.label)} ${chalk.dim(`(${terminalText(choice.marker)})`)}`,
+        value: choice.id,
+      })),
+    },
+    { onCancel },
+  )) as { ecosystem?: string };
+  return ecosystem;
+}
+
 /** Step 1: asks for a search term until the registry returns at least one installable package. */
 async function searchUntilMatch(
   ecosystem: InstallerAdapter<unknown>,
   options: InstallOptions,
 ): Promise<unknown[] | undefined> {
+  const message =
+    ecosystem.searchMode === 'exact'
+      ? `Enter an exact ${ecosystem.label} package name (such as ${ecosystem.nameExample})`
+      : `Search ${ecosystem.label} packages`;
   while (true) {
     const { query } = (await prompts(
       {
         type: 'text',
         name: 'query',
-        message: `${chalk.dim('01 / 03')}  Search ${ecosystem.label} packages`,
+        message: `${chalk.dim('01 / 03')}  ${message}`,
         validate: (value: string) => (value.trim() ? true : 'Enter a package name or search term.'),
       },
       { onCancel },
@@ -146,7 +236,7 @@ async function choosePackage(
 }
 
 /** Step 3: confirms the exact install command before anything changes on disk. */
-async function confirmInstall(plan: InstallPlan): Promise<boolean> {
+async function confirmInstall(plan: CommandPlan): Promise<boolean> {
   const target = plan.projectName ? `${plan.projectName} (${plan.projectRoot})` : plan.projectRoot;
   const manager = plan.packageManager ? ` with ${chalk.bold(plan.packageManager)}` : '';
   const confirmed = await confirmPrompt(
@@ -178,11 +268,15 @@ async function interactiveInstallSession(
   const description = compactText(ecosystem.describePackage(selected), 120);
   if (description) console.log(`  ${chalk.dim(description)}`);
 
-  const plan = ecosystem.prepareInstall(
+  const plan = await ecosystem.prepareInstall(
     ecosystem.packageSpec(selected),
     options.projectRoot,
     options,
   );
+  if (plan.kind === 'snippet') {
+    printSnippet(plan);
+    return;
+  }
   if (options.dryRun) {
     printInstallPlan(plan);
     return;
@@ -208,7 +302,11 @@ export async function installFromCommand(
   ecosystem: InstallerAdapter<unknown>,
   options: InstallOptions = {},
 ): Promise<void> {
-  const plan = ecosystem.prepareInstall(packageSpec, options.projectRoot, options);
+  const plan = await ecosystem.prepareInstall(packageSpec, options.projectRoot, options);
+  if (plan.kind === 'snippet') {
+    printSnippet(plan);
+    return;
+  }
   if (options.dryRun) {
     printInstallPlan(plan);
     return;
@@ -216,7 +314,22 @@ export async function installFromCommand(
   await installWithProgress(plan);
 }
 
+/** Ecosystems with no add command get the exact text to paste; Blueprintr edits no manifest. */
+function printSnippet(plan: SnippetPlan): void {
+  console.log(
+    `${chalk.cyan('◆')} ${terminalText(plan.managerLabel)} has no add command. Add this to ${chalk.bold(terminalText(plan.file))}:`,
+  );
+  console.log();
+  for (const line of terminalLines(plan.snippet)) console.log(`    ${line}`);
+  console.log();
+  console.log(chalk.dim(`  in ${terminalText(plan.projectRoot)} · nothing was changed`));
+}
+
 function printInstallPlan(plan: InstallPlan): void {
+  if (plan.kind === 'snippet') {
+    printSnippet(plan);
+    return;
+  }
   console.log(chalk.yellow('Dry run — no changes made.'));
   console.log(
     `  ${plan.command} ${plan.args.map((argument) => JSON.stringify(argument)).join(' ')}`,
@@ -224,7 +337,7 @@ function printInstallPlan(plan: InstallPlan): void {
   console.log(`  in ${plan.projectRoot}`);
 }
 
-async function installWithProgress(plan: InstallPlan): Promise<void> {
+async function installWithProgress(plan: CommandPlan): Promise<void> {
   const manager = plan.packageManager ?? plan.ecosystem;
   const spinner = ora(
     `Installing ${chalk.bold(terminalText(plan.packageSpec))} with ${manager}…`,

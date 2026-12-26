@@ -1,7 +1,29 @@
 {
   "name": "blueprintr-tech",
   "version": "1.0.0",
-  "description": "Discover npm packages and install them into JavaScript projects",
+  "description": "Search 16 package registries (npm, PyPI, Maven Central, NuGet, crates.io, Go, Packagist, RubyGems and more) and add packages to any project with its own package manager",
+  "keywords": [
+    "cli",
+    "package-manager",
+    "package-search",
+    "npm",
+    "pypi",
+    "maven",
+    "gradle",
+    "nuget",
+    "cargo",
+    "go",
+    "composer",
+    "rubygems",
+    "pub",
+    "hex",
+    "cran",
+    "cpan",
+    "clojars",
+    "hackage",
+    "jsr",
+    "conda"
+  ],
   "type": "module",
   "bin": {
     "blueprintr": "./dist/cli.js"
