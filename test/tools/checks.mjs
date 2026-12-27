@@ -233,6 +233,7 @@ function create({ files = {}, setup }) {
     ...process.env,
     NO_COLOR: '1',
     PIPENV_VENV_IN_PROJECT: '1',
+    YARN_ENABLE_IMMUTABLE_INSTALLS: 'false', // on CI, Yarn refuses to fill the empty lockfile
     BUNDLE_PATH: path.join(root, 'vendor'),
     ...(manager === 'gem'
       ? { GEM_HOME: path.join(root, 'gems'), GEM_PATH: path.join(root, 'gems') }
