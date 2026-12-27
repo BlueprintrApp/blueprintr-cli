@@ -53,7 +53,7 @@ $ blueprintr audit
 ◆ crates.io · Cargo
   osv-scanner scan source --lockfile Cargo.lock
   …osv-scanner's own output…
-✔ Cargo: no known problems
+✔ Cargo: no known problems in Cargo.lock
 ```
 
 - It covers every language in the folder, like `outdated`.
@@ -74,9 +74,18 @@ $ blueprintr audit
 
 | Checked by | Managers |
 |---|---|
-| Its own command | npm, pnpm, Yarn 1, Bun, Deno, uv, Composer: `audit`. Yarn 2+: `yarn npm audit --all --recursive`. Mix: `mix hex.audit`. .NET: `dotnet list package --vulnerable --include-transitive` |
-| osv-scanner, with this file | pip: the installed packages, as above. Poetry `poetry.lock`, PDM `pdm.lock`, Pipenv `Pipfile.lock`, Cargo `Cargo.lock`, Go `go.mod`, Bundler `Gemfile.lock`, Dart and Flutter `pubspec.lock`, Maven `pom.xml`, Gradle `gradle.lockfile`, renv `renv.lock`, Cabal `cabal.project.freeze`, Stack `stack.yaml.lock` |
-| Not possible yet | conda, mamba, pixi, gem, sbt, rebar3, R and pak without renv, cpanm, cpanfile, Clojure CLI, Leiningen. `npx jsr` points to npm |
+| Its own command | npm, pnpm, Yarn 1, Bun, Deno, uv: `audit`. Composer: `audit --locked`. Yarn 2+: `yarn npm audit --all --recursive`. Mix: `mix hex.audit`. .NET: `dotnet list package --vulnerable --include-transitive` |
+| osv-scanner, with this file | pip: the installed packages, as above. Poetry `poetry.lock`, PDM `pdm.lock`, Pipenv `Pipfile.lock`, Cargo `Cargo.lock`, Go `go.mod`, Bundler `Gemfile.lock`, Dart and Flutter `pubspec.lock`, Gradle `gradle.lockfile`, renv `renv.lock`, Cabal `cabal.project.freeze` |
+| Not possible yet | Maven, Stack, conda, mamba, pixi, gem, sbt, rebar3, R and pak without renv, cpanm, cpanfile, Clojure CLI, Leiningen. `npx jsr` points to npm |
+
+**Maven and Stack were in the approved design and are left out.** While building this, osv-scanner reported
+"No issues found" for a Spring Boot 2.6.0 project, which has serious known problems. It skips every package
+whose version comes from a parent or a BOM, and for Stack every package of the snapshot, and does not say so.
+
+Deno and Composer pass when nothing is installed. So Deno needs a `deno.lock`, and Composer checks its
+lockfile with `--locked`.
+
+The success message names what was checked, such as `✔ Cargo: no known problems in Cargo.lock`.
 
 Pipenv has an `audit` command, but it stops to ask whether it may install another tool. That hangs or
 fails in CI, so Pipenv uses osv-scanner. `uv audit` still calls itself experimental.
@@ -169,7 +178,7 @@ Project: /home/me/shop
 
 What has been checked so far, on Linux on 2026-12-27: every command in both tables was run in a real
 project, except Flutter's. Each audit command reported a planted problem, except Go's: there the
-vulnerable code was not called, so nothing was reported. Gradle, renv, Cabal and Stack were checked with
+vulnerable code was not called, so nothing was reported. Gradle, renv and Cabal were checked with
 hand-written lockfiles only, so CI must confirm them before they ship.
 
 ## Order of work

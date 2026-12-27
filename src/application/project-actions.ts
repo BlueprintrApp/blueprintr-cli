@@ -140,8 +140,7 @@ export async function runAction(
     return;
   }
   if (action === 'audit') {
-    await runAudit(plan, projectRoot);
-    printSuccess(`${plan.managerLabel}: no known problems`);
+    printSuccess(await runAudit(plan, projectRoot));
     return;
   }
   if (action === 'why') {

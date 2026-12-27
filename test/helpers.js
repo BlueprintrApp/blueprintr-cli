@@ -20,14 +20,20 @@ export function makeProject(files = { 'package.json': '{"name":"demo"}' }) {
 
 /**
  * Stand-ins for package managers: each records how it was called, prints `output`, then ends with
- * the given exit code or signal. `files` are read from the folder it runs in and recorded too. `bin` is meant to be the whole PATH, so that no real
+ * the given exit code or signal, or never when it hangs. `files` are read from the folder it runs in and recorded too. `bin` is meant to be the whole PATH, so that no real
  * package manager is ever found.
  */
 export function fakeTools(tools) {
   const bin = tempDir('bin');
   const log = path.join(bin, 'calls.log');
   for (const [tool, options] of Object.entries(tools)) {
-    const { exit = 0, signal = '', output = `output of ${tool}\n`, files = [] } = options;
+    const {
+      exit = 0,
+      signal = '',
+      output = `output of ${tool}\n`,
+      files = [],
+      hang = false,
+    } = options;
     const script = [
       `#!${process.execPath}`,
       `const call = { tool: ${JSON.stringify(tool)}, args: process.argv.slice(2), cwd: process.cwd() };`,
@@ -35,6 +41,7 @@ export function fakeTools(tools) {
       `for (const file of ${JSON.stringify(files)}) call[file] = fs.readFileSync(file, 'utf8');`,
       `fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(call) + '\\n');`,
       `process.stdout.write(${JSON.stringify(output)});`,
+      hang ? 'setInterval(() => {}, 1000);' : '',
       signal
         ? `process.kill(process.pid, ${JSON.stringify(signal)});`
         : `process.exitCode = ${exit};`,

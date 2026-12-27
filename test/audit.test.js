@@ -59,6 +59,7 @@ test('osv-scanner checks the lockfile of tools with no audit of their own', () =
   const result = audit(rust, tools);
 
   assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /✔ Cargo: no known problems in Cargo\.lock/);
   assert.deepEqual(tools.calls(), [
     {
       tool: 'osv-scanner',
@@ -106,6 +107,7 @@ test('pip is checked by what is installed, in a temporary folder', () => {
   const result = audit({ 'requirements.txt': 'requests\n' }, tools);
 
   assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /✔ pip: no known problems in the installed packages/);
   const [list, scan] = tools.calls();
   assert.deepEqual(list.args, ['-m', 'pip', 'list', '--format=freeze', '--exclude', 'pip']);
   assert.equal(list.cwd, result.cwd);
@@ -138,6 +140,35 @@ test('a language that cannot be checked fails the audit', () => {
   assert.match(
     result.stderr,
     /✖ Blueprintr cannot check for known security problems with Leiningen yet\./,
+  );
+});
+
+test('Deno and Composer are not reported as safe without their lockfile', () => {
+  for (const [manifest, tool, lockfile] of [
+    ['deno.json', 'deno', 'deno.lock'],
+    ['composer.json', 'composer', 'composer.lock'],
+  ]) {
+    const tools = fakeTools({ [tool]: {} });
+    const without = audit({ [manifest]: '{}' }, tools);
+    assert.equal(without.status, 1, tool);
+    assert.deepEqual(tools.calls(), []);
+    assert.ok(without.stderr.includes(`✖ No ${lockfile} in `), without.stderr);
+
+    const present = audit({ [manifest]: '{}', [lockfile]: '{}' }, tools);
+    assert.equal(present.status, 0, present.stderr);
+    assert.ok(present.stderr.includes(`no known problems in ${lockfile}`), present.stderr);
+  }
+});
+
+test('Maven is never reported as safe', () => {
+  const tools = fakeTools({ 'osv-scanner': {} });
+  const result = audit({ 'pom.xml': '<project/>' }, tools);
+
+  assert.equal(result.status, 1);
+  assert.deepEqual(tools.calls(), []);
+  assert.match(
+    result.stderr,
+    /✖ Blueprintr cannot check for known security problems with Maven yet\./,
   );
 });
 

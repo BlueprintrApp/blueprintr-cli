@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { isAllowedExecutable } from './allowed-commands.js';
 import { findExecutable } from './find-executable.js';
 
@@ -58,9 +59,56 @@ function isSafePlan(plan: RunnablePlan): boolean {
 }
 
 /** The program to start; many systems have Python only as python3. */
-function installedCommand(command: string): string | undefined {
+export function installedCommand(command: string): string | undefined {
   if (findExecutable(command)) return command;
   return command === 'python' && findExecutable('python3') ? 'python3' : undefined;
+}
+
+/**
+ * Starts an installed program. Windows runs it through cmd.exe, which finds its .exe, .cmd or
+ * .bat file on PATH. Every argument is validated or fixed by Blueprintr, so it contains no
+ * quotes and needs only plain double-quote wrapping.
+ */
+function start(command: string, args: string[], options: SpawnOptions): ChildProcess {
+  const settings = { ...options, windowsHide: true, shell: false };
+  if (process.platform !== 'win32') return spawn(command, args, settings);
+  const commandLine = [command, ...args.map((argument) => `"${argument}"`)].join(' ');
+  return spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', commandLine], {
+    ...settings,
+    windowsVerbatimArguments: true,
+  });
+}
+
+/**
+ * What a short command such as `uv --version` prints, or null when it fails or takes longer
+ * than `timeout`. Nothing is shown, and a program that hangs is left behind.
+ */
+export function readOutput(
+  command: string,
+  args: string[],
+  cwd: string,
+  timeout: number,
+): Promise<string | null> {
+  return new Promise((resolve) => {
+    const child = start(command, args, { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
+    const printed: Buffer[] = [];
+    const finish = (output: string | null) => {
+      clearTimeout(timer);
+      resolve(output);
+    };
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      // What it started may still hold the output open; do not wait for that either.
+      child.stdout?.destroy();
+      child.unref();
+      finish(null);
+    }, timeout);
+    child.stdout?.on('data', (chunk: Buffer) => printed.push(chunk));
+    child.once('error', () => finish(null));
+    child.once('close', (code) =>
+      finish(code === 0 ? Buffer.concat(printed).toString('utf8') : null),
+    );
+  });
 }
 
 /**
@@ -75,14 +123,6 @@ export async function runCommand(plan: RunnablePlan): Promise<string> {
   const installed = installedCommand(plan.command);
   if (!installed) throw new Error(`${label} is not installed or could not be found on PATH.`);
 
-  const windows = process.platform === 'win32';
-  const command = windows ? process.env.ComSpec || 'cmd.exe' : installed;
-  // Windows runs the package manager through cmd.exe, which finds its .exe, .cmd or .bat file
-  // on PATH. Every argument is validated above, so it contains no quotes and needs only plain
-  // double-quote wrapping.
-  const commandLine = [installed, ...plan.args.map((argument) => `"${argument}"`)].join(' ');
-  const args = windows ? ['/d', '/s', '/c', commandLine] : plan.args;
-
   // Ctrl+C reaches the package manager too. Wait for it to clean up instead of leaving first.
   let interrupted = false;
   const onInterrupt = () => {
@@ -91,12 +131,9 @@ export async function runCommand(plan: RunnablePlan): Promise<string> {
   process.on('SIGINT', onInterrupt);
   try {
     return await new Promise<string>((resolve, reject) => {
-      const child = spawn(command, args, {
+      const child = start(installed, plan.args, {
         cwd: projectRoot,
         stdio: ['inherit', capture ? 'pipe' : 'inherit', 'inherit'],
-        windowsHide: true,
-        shell: false,
-        windowsVerbatimArguments: windows,
       });
       const printed: Buffer[] = [];
       child.stdout?.on('data', (chunk: Buffer) => {

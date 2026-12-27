@@ -64,13 +64,20 @@ async function checkSnapshot(
   }
 }
 
-/** Resolves only when the packages were checked and no known problem was found. */
-export async function runAudit(plan: ActionPlan, projectRoot: string): Promise<void> {
+/**
+ * Resolves only when the packages were checked and no known problem was found. The message says
+ * what was checked, because a lockfile may not cover everything, such as other modules.
+ */
+export async function runAudit(plan: ActionPlan, projectRoot: string): Promise<string> {
   if (usesScanner(plan) && !findExecutable(plan.command)) {
     throw new Error(
       `${plan.managerLabel} needs ${plan.toolLabel} for an audit. Install it, then run this again: ${plan.installUrl}`,
     );
   }
-  if (plan.snapshot) await checkSnapshot(plan, plan.snapshot, projectRoot);
-  else await check(plan, projectRoot);
+  if (plan.snapshot) {
+    await checkSnapshot(plan, plan.snapshot, projectRoot);
+    return `${plan.managerLabel}: no known problems in the installed packages`;
+  }
+  await check(plan, projectRoot);
+  return `${plan.managerLabel}: no known problems${plan.requiresFile ? ` in ${plan.requiresFile}` : ''}`;
 }
