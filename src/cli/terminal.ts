@@ -343,16 +343,20 @@ export function printDryRun(plan: { command: string; args: string[]; projectRoot
   console.log(`  in ${plan.projectRoot}`);
 }
 
+/** One language's project, such as "◆ PyPI · uv". */
+export function projectHeading(registry: string, managerLabel: string): string {
+  const title = registry === managerLabel ? registry : `${registry} · ${managerLabel}`;
+  return `${chalk.cyan('◆')} ${chalk.bold(title)}`;
+}
+
 /** Names the project and the command. On stderr, so piped output is only the tool's own. */
 export function printActionHeading(registry: string, plan: ActionPlan): void {
-  const title = registry === plan.managerLabel ? registry : `${registry} · ${plan.managerLabel}`;
-  console.error(`${chalk.cyan('◆')} ${chalk.bold(title)}`);
+  console.error(projectHeading(registry, plan.managerLabel));
   console.error(chalk.dim(`  ${plan.display}`));
 }
 
-/** Says only that the tool finished: some report success for a package that was never there. */
-export function printFinished(label: string): void {
-  console.error(`${chalk.green('✔')} ${label} finished`);
+export function printSuccess(message: string): void {
+  console.error(`${chalk.green('✔')} ${terminalText(message)}`);
 }
 
 export function printError(error: unknown): void {

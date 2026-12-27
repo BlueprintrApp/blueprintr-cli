@@ -12,7 +12,9 @@ import {
   runForEach,
   startFolder,
 } from './application/project-actions.js';
+import { countFindings, examine } from './application/doctor.js';
 import { InterruptedError } from './application/run-command.js';
+import { formatReport } from './cli/doctor.js';
 import { formatInfo } from './cli/info.js';
 import { detectProjectEcosystems, listEcosystems, resolveEcosystem } from './ecosystems/index.js';
 import {
@@ -266,9 +268,9 @@ program
       }),
   );
 
-/** Updates or removes packages in one project; a folder with several kinds needs a choice. */
+/** Runs an action about one project; a folder with several kinds needs a choice. */
 async function runInOne(
-  action: 'update' | 'remove',
+  action: 'update' | 'remove' | 'why',
   name: string | undefined,
   options: CliOptions,
 ): Promise<void> {
@@ -295,6 +297,34 @@ program
   .description('Remove a package')
   .action((packageName: string, _localOptions: Record<string, unknown>, command: Command) =>
     run(() => runInOne('remove', packageName, commandOptions(command))),
+  );
+
+program
+  .command('audit')
+  .description('Check the packages for known security problems')
+  .action((_localOptions: Record<string, unknown>, command: Command) =>
+    run(() => runEverywhere('audit', commandOptions(command))),
+  );
+
+program
+  .command('why <package>')
+  .description('Explain what pulled a package in')
+  .action((packageName: string, _localOptions: Record<string, unknown>, command: Command) =>
+    run(() => runInOne('why', packageName, commandOptions(command))),
+  );
+
+program
+  .command('doctor')
+  .description('Check that this machine has what the project needs')
+  .option('--json', 'Print the report as JSON')
+  .action((_localOptions: Record<string, unknown>, command: Command) =>
+    run(async () => {
+      const options = commandOptions<CliOptions & { json?: boolean }>(command);
+      const report = await examine(options, version);
+      if (options.json) console.log(JSON.stringify(report, null, 2));
+      else console.log(formatReport(report).join('\n'));
+      if (countFindings(report, 'problem')) process.exitCode = 1;
+    }),
   );
 
 program

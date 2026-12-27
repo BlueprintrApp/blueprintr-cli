@@ -1,12 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { getActionPlan } from '@blueprintr/core/actions';
-import type { Action } from '@blueprintr/core/actions';
+import type { Action, ActionPlan } from '@blueprintr/core/actions';
 import { resolveEcosystemIds } from '@blueprintr/core/ecosystems';
 import { listManagers } from '@blueprintr/core/install';
 import { detectYarnVariant } from '@blueprintr/core/package-manager';
-import { printActionHeading, printDryRun, printError, printFinished } from '../cli/terminal.js';
+import { printActionHeading, printDryRun, printError, printSuccess } from '../cli/terminal.js';
 import { detectProjectEcosystems, resolveEcosystem } from '../ecosystems/index.js';
+import { runAudit } from './audit.js';
 import { InterruptedError, runCommand } from './run-command.js';
 
 /** One language's project in the folder, with the package manager that looks after it. */
@@ -93,6 +94,29 @@ export function resolveTargets(options: TargetOptions): ActionTarget[] {
   }));
 }
 
+function checkRequiredFile(plan: ActionPlan, projectRoot: string): void {
+  const { requiresFile, requiresFileHint, toolLabel } = plan;
+  if (!requiresFile || fs.existsSync(path.join(projectRoot, requiresFile))) return;
+  throw new Error(
+    requiresFileHint
+      ? `No ${requiresFile} in ${projectRoot}. ${requiresFileHint}`
+      : `No ${requiresFile} in ${projectRoot} for ${toolLabel} to read.`,
+  );
+}
+
+/** Shows why a package is there; some tools print nothing when it is not. */
+async function explain(plan: ActionPlan, projectRoot: string): Promise<void> {
+  const output = await runCommand({
+    ...plan,
+    projectRoot,
+    label: plan.managerLabel,
+    ...(plan.emptyMeansAbsent ? { capture: 'watch' } : {}),
+  });
+  if (plan.emptyMeansAbsent && !output.trim()) {
+    throw new Error(`${plan.name} is not in this project.`);
+  }
+}
+
 /** Runs one action with one project's own package manager. */
 export async function runAction(
   action: Action,
@@ -108,16 +132,24 @@ export async function runAction(
     ...(all ? { all } : {}),
     ...(target.manager === 'yarn' ? { yarn: detectYarnVariant(projectRoot) } : {}),
   });
-  if (plan.requiresFile && !fs.existsSync(path.join(projectRoot, plan.requiresFile))) {
-    throw new Error(`No ${plan.requiresFile} in ${projectRoot} for ${plan.managerLabel} to read.`);
-  }
+  checkRequiredFile(plan, projectRoot);
   printActionHeading(target.label, plan);
   if (dryRun) {
-    printDryRun({ ...plan, projectRoot });
+    if (plan.snapshot) printDryRun({ ...plan.snapshot, projectRoot });
+    printDryRun({ ...plan, projectRoot: plan.snapshot ? 'a temporary folder' : projectRoot });
+    return;
+  }
+  if (action === 'audit') {
+    printSuccess(await runAudit(plan, projectRoot));
+    return;
+  }
+  if (action === 'why') {
+    await explain(plan, projectRoot);
     return;
   }
   await runCommand({ ...plan, projectRoot, label: plan.managerLabel });
-  if (action !== 'list') printFinished(plan.managerLabel);
+  // Only that it finished: some tools report success for a package that was never there.
+  if (action !== 'list') printSuccess(`${plan.managerLabel} finished`);
 }
 
 /**

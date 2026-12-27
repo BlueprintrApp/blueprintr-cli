@@ -51,6 +51,9 @@ jobs:
           - tool: dart
           - tool: flutter
           - tool: mix
+          - tool: gradle
+          - { tool: renv, setup: Rscript -e 'install.packages("renv")' }
+          - { tool: cabal, setup: cabal update }
     env:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
     steps:
@@ -72,8 +75,32 @@ jobs:
         with:
           otp-version: '27'
           elixir-version: '1.18'
+      - uses: r-lib/actions/setup-r@v2
+        if: matrix.tool == 'renv'
+        with:
+          use-public-rspm: true
+      - uses: haskell-actions/setup@v2
+        if: matrix.tool == 'cabal'
+      - uses: actions/setup-java@v4
+        if: matrix.tool == 'gradle'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        if: matrix.tool == 'gradle'
+        with:
+          gradle-version: '8.14.3'
       - run: npm ci
       - run: npm run build
       - if: matrix.setup
         run: ${{ matrix.setup }}
-      - run: node test/tools/run.mjs ${{ matrix.tool }}
+      - name: Install osv-scanner
+        run: |
+          mkdir -p "$HOME/osv"
+          curl -fsSL --retry 3 -o "$HOME/osv/osv-scanner" https://github.com/google/osv-scanner/releases/latest/download/osv-scanner_linux_amd64
+          chmod +x "$HOME/osv/osv-scanner"
+          echo "$HOME/osv" >> "$GITHUB_PATH"
+      - if: "!contains(fromJSON('[\"gradle\", \"renv\", \"cabal\"]'), matrix.tool)"
+        run: node test/tools/run.mjs ${{ matrix.tool }}
+      - if: "!contains(fromJSON('[\"conda\", \"mamba\", \"jsr\"]'), matrix.tool)"
+        run: node test/tools/checks.mjs ${{ matrix.tool }}
