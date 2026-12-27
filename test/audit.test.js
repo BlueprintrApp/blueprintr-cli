@@ -194,3 +194,72 @@ test('--dry-run shows the audit command and runs nothing', () => {
   assert.match(pip.stdout, /python "-m" "pip" "list"[\s\S]+osv-scanner "scan"/);
   assert.deepEqual(tools.calls(), []);
 });
+
+const renvLock = (packages) =>
+  JSON.stringify({
+    R: { Version: '4.5.2', Repositories: [{ Name: 'CRAN', URL: 'https://cloud.r-project.org' }] },
+    Packages: Object.fromEntries(
+      packages.map(([Package, Version, Source, Repository]) => [
+        Package,
+        { Package, Version, Source, ...(Repository && { Repository }) },
+      ]),
+    ),
+  });
+const r = (packages) => ({ DESCRIPTION: 'Package: demo\n', 'renv.lock': renvLock(packages) });
+
+test('renv packages from a CRAN mirror are checked too, not skipped', () => {
+  // osv-scanner leaves out every package whose repository is not called CRAN, and then passes.
+  const tools = fakeTools({ 'osv-scanner': { files: ['renv.lock'] } });
+  const files = r([
+    ['commonmark', '1.7', 'Repository', 'https://packagemanager.posit.co/cran/latest'],
+    ['curl', '5.0.0', 'Repository', 'RSPM'],
+    ['R6', '2.6.1', 'Repository', 'CRAN'],
+  ]);
+  const result = audit(files, tools, '--ecosystem', 'cran', '--manager', 'renv');
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /✔ renv: no known problems in renv\.lock\n/);
+  const [scan] = tools.calls();
+  const packages = Object.values(JSON.parse(scan['renv.lock']).Packages);
+  assert.deepEqual(
+    packages.map((entry) => [entry.Package, entry.Version, entry.Repository]),
+    [
+      ['commonmark', '1.7', 'CRAN'],
+      ['curl', '5.0.0', 'CRAN'],
+      ['R6', '2.6.1', 'CRAN'],
+    ],
+  );
+  assert.notEqual(scan.cwd, result.cwd);
+  assert.equal(fs.existsSync(scan.cwd), false, 'the temporary folder is deleted');
+  assert.equal(fs.readFileSync(`${result.cwd}/renv.lock`, 'utf8'), files['renv.lock']);
+});
+
+test('renv packages that no CRAN advisory covers are named, not counted as fine', () => {
+  const tools = fakeTools({ 'osv-scanner': { files: ['renv.lock'] } });
+  const files = r([
+    ['R6', '2.6.1', 'Repository', 'CRAN'],
+    ['mine', '0.1.0', 'GitHub'],
+    ['limma', '3.62.1', 'Bioconductor', 'Bioconductor 3.20'],
+  ]);
+  const result = audit(files, tools, '--ecosystem', 'cran', '--manager', 'renv');
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(
+    result.stderr,
+    /✔ renv: no known problems in renv\.lock\. Not checked, because they are not from CRAN: mine, limma/,
+  );
+  assert.deepEqual(Object.keys(JSON.parse(tools.calls()[0]['renv.lock']).Packages), ['R6']);
+});
+
+test('a damaged renv.lock is an error, not a pass', () => {
+  const tools = fakeTools({ 'osv-scanner': {} });
+  const files = { DESCRIPTION: 'Package: demo\n', 'renv.lock': '{"Packages":' };
+  const result = audit(files, tools, '--ecosystem', 'cran', '--manager', 'renv');
+
+  assert.equal(result.status, 1);
+  assert.deepEqual(tools.calls(), []);
+  assert.match(
+    result.stderr,
+    /✖ renv\.lock could not be read\. Create it again with renv::snapshot\(\)/,
+  );
+});
