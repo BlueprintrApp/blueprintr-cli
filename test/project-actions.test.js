@@ -47,7 +47,7 @@ test('every language in the folder is covered', () => {
 
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(names(tools), ['npm', 'go']);
-  assert.match(result.stderr, /◆ Go modules · go get/);
+  assert.match(result.stderr, /◆ Go modules · Go/);
 });
 
 test('one failure does not stop the other languages', () => {

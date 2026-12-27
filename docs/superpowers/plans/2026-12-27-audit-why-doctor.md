@@ -1,6 +1,6 @@
 # `audit`, `why` and `doctor` Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Tell people whether their packages have known security problems, why a package is there, and what is missing on their machine, in any language.
 
@@ -54,8 +54,8 @@ export function getManagerFacts(ecosystem: string, manager: string): ManagerFact
 export const OSV_SCANNER: { executable: 'osv-scanner'; installUrl: string };
 ```
 
-- [ ] Tests first: one expected command per cell of the spec's two tables; `ACTION_UNSUPPORTED` with a useful message elsewhere; the extra plan fields; facts for every manager.
-- [ ] Implement. Commit `feat: plan audit and why, and describe each package manager`.
+- [x] Tests first: one expected command per cell of the spec's two tables; `ACTION_UNSUPPORTED` with a useful message elsewhere; the extra plan fields; facts for every manager.
+- [x] Implement. Commit `feat: plan audit and why, and describe each package manager`.
 
 ### Task 2: CLI — `why` and `audit`
 
@@ -63,8 +63,8 @@ export const OSV_SCANNER: { executable: 'osv-scanner'; installUrl: string };
 
 **Interfaces — produces:** `runCommand(plan & { capture?: 'watch' | 'only' }): Promise<string>`, the captured output or `''`; `CommandFailedError extends Error { exitCode: number }`.
 
-- [ ] Tests first, for every rule in the spec's `audit` and `why` sections and Review Focus 1 to 3.
-- [ ] Implement. Commit `feat: check for known security problems, and explain why a package is there`.
+- [x] Tests first, for every rule in the spec's `audit` and `why` sections and Review Focus 1 to 3.
+- [x] Implement. Commit `feat: check for known security problems, and explain why a package is there`.
 
 ### Task 3: CLI — `doctor`
 
@@ -72,16 +72,16 @@ export const OSV_SCANNER: { executable: 'osv-scanner'; installUrl: string };
 
 **Interfaces — produces:** `examine(options: TargetOptions): Promise<DoctorReport>`; `formatReport(report): string[]`.
 
-- [ ] Tests first, one for every line in the spec's `doctor` example, plus `--json`, no project, and Review Focus 4 and 5.
-- [ ] Implement. Commit `feat: explain what is missing on this machine`.
+- [x] Tests first, one for every line in the spec's `doctor` example, plus `--json`, no project, and Review Focus 4 and 5.
+- [x] Implement. Commit `feat: explain what is missing on this machine`.
 
 ### Task 4: Real tools, documentation
 
 **Files:** cli `test/tools/run.mjs`, `.github/workflows/tools.yml`, `README.md`; web `apps/blueprintr/server/src/pages.js`, its tests and `README.md`.
 
-- [ ] `run.mjs` also runs `audit` on a project with a known problem (must fail) and without (must pass), and `why` on a package that another one pulled in (must name it).
-- [ ] CI installs osv-scanner for the tools that need it. Add jobs for Maven, Gradle, renv, Cabal and Stack.
-- [ ] Document the three commands. Say what `audit` sends, and to whom.
+- [x] `run.mjs` also runs `audit` on a project with a known problem (must fail) and without (must pass), and `why` on a package that another one pulled in (must name it).
+- [x] CI installs osv-scanner for the tools that need it. Add jobs for Gradle, renv and Cabal. (Maven and Stack were dropped; see the spec.)
+- [x] Document the three commands. Say what `audit` sends, and to whom.
 
 ### Task 5: Release
 

@@ -176,10 +176,10 @@ Project: /home/me/shop
   fail on the first and pass on the second. `why` must name the package that pulled the other in.
 - **doctor:** every line in the example above has a test, including two lockfiles and a missing tool.
 
-What has been checked so far, on Linux on 2026-12-27: every command in both tables was run in a real
-project, except Flutter's. Each audit command reported a planted problem, except Go's: there the
-vulnerable code was not called, so nothing was reported. Gradle, renv and Cabal were checked with
-hand-written lockfiles only, so CI must confirm them before they ship.
+What has been checked, on Linux on 2026-12-27: the finished CLI ran in real projects with every tool in both
+tables except Flutter, with real lockfiles from Gradle, renv and Cabal. Each audit failed on a planted problem
+and passed on a clean project. Cabal has no clean project: Haskell's own `base` has an advisory without a fix.
+Flutter and Windows only run in CI.
 
 ## Order of work
 

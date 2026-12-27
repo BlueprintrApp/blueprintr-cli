@@ -118,6 +118,18 @@ test('pip is checked by what is installed, in a temporary folder', () => {
   assert.equal(fs.readFileSync(`${result.cwd}/requirements.txt`, 'utf8'), 'requests\n');
 });
 
+test('pip audit keeps the findings that the project chose to accept', () => {
+  const tools = fakeTools({
+    python: { output: 'requests==2.31.0\n' },
+    'osv-scanner': { files: ['osv-scanner.toml'] },
+  });
+  const accepted = '[[IgnoredVulns]]\nid = "GHSA-9wx4-h78v-vm56"\n';
+  const result = audit({ 'requirements.txt': '', 'osv-scanner.toml': accepted }, tools);
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(tools.calls()[1]['osv-scanner.toml'], accepted);
+});
+
 test('pip audit fails when the installed packages cannot be listed or there are none', () => {
   const files = { 'requirements.txt': 'requests\n' };
   const broken = fakeTools({ python: { exit: 1 }, 'osv-scanner': {} });

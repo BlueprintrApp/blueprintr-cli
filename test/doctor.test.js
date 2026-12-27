@@ -109,7 +109,7 @@ test('every language in the folder is checked', () => {
 
   assert.equal(result.status, 1);
   assert.match(result.stdout, /✔ pnpm 10\.28\.0/);
-  assert.match(result.stdout, /✖ go get is not installed\. See https:\/\/go\.dev/);
+  assert.match(result.stdout, /✖ Go is not installed\. See https:\/\/go\.dev/);
 });
 
 test('outside a project, doctor says so and succeeds', () => {

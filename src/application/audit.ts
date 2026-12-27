@@ -8,6 +8,8 @@ import { CommandFailedError, runCommand } from './run-command.js';
 /** osv-scanner's own exit codes; every other code but 0 means that it could not check. */
 const OSV_PROBLEMS = 1;
 const OSV_NOTHING_TO_CHECK = 128;
+/** Where a project lists the findings it accepts; osv-scanner reads it beside the lockfile. */
+const OSV_SETTINGS = 'osv-scanner.toml';
 
 const usesScanner = (plan: ActionPlan) => plan.toolLabel !== plan.managerLabel;
 const didNotPass = (plan: ActionPlan) =>
@@ -58,6 +60,8 @@ async function checkSnapshot(
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'blueprintr-audit-'));
   try {
     fs.writeFileSync(path.join(folder, file), installed);
+    const settings = path.join(projectRoot, OSV_SETTINGS);
+    if (fs.existsSync(settings)) fs.copyFileSync(settings, path.join(folder, OSV_SETTINGS));
     await check(plan, folder);
   } finally {
     fs.rmSync(folder, { recursive: true, force: true });
