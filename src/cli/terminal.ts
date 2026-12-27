@@ -2,8 +2,9 @@ import chalk from 'chalk';
 import ora from 'ora';
 import prompts from 'prompts';
 import { searchEcosystems } from '@blueprintr/core/ecosystems';
+import type { ActionPlan } from '@blueprintr/core/actions';
 import type { EcosystemSearchResult } from '@blueprintr/core/ecosystems';
-import { runInstall } from '../application/run-install.js';
+import { runCommand } from '../application/run-command.js';
 import { groupOptionalPlatformBinaries } from './package-groups.js';
 import type {
   CommandPlan,
@@ -330,6 +331,11 @@ function printInstallPlan(plan: InstallPlan): void {
     printSnippet(plan);
     return;
   }
+  printDryRun(plan);
+}
+
+/** The exact command, quoted argument by argument, without running it. */
+export function printDryRun(plan: { command: string; args: string[]; projectRoot: string }): void {
   console.log(chalk.yellow('Dry run — no changes made.'));
   console.log(
     `  ${plan.command} ${plan.args.map((argument) => JSON.stringify(argument)).join(' ')}`,
@@ -337,16 +343,29 @@ function printInstallPlan(plan: InstallPlan): void {
   console.log(`  in ${plan.projectRoot}`);
 }
 
+/** Names the project and the command. On stderr, so piped output is only the tool's own. */
+export function printActionHeading(registry: string, plan: ActionPlan): void {
+  const title = registry === plan.managerLabel ? registry : `${registry} · ${plan.managerLabel}`;
+  console.error(`${chalk.cyan('◆')} ${chalk.bold(title)}`);
+  console.error(chalk.dim(`  ${plan.display}`));
+}
+
+/** Says only that the tool finished: some report success for a package that was never there. */
+export function printFinished(label: string): void {
+  console.error(`${chalk.green('✔')} ${label} finished`);
+}
+
+export function printError(error: unknown): void {
+  const message = error instanceof Error ? error.message : error;
+  console.error(`${chalk.red('✖')} ${terminalText(message)}`);
+}
+
 async function installWithProgress(plan: CommandPlan): Promise<void> {
-  const manager = plan.packageManager ?? plan.ecosystem;
-  const spinner = ora(
-    `Installing ${chalk.bold(terminalText(plan.packageSpec))} with ${manager}…`,
-  ).start();
-  try {
-    await runInstall(plan);
-    spinner.succeed(`Added ${terminalText(plan.packageSpec)} to ${terminalText(plan.projectRoot)}`);
-  } catch (error) {
-    spinner.fail('Installation failed');
-    throw error;
-  }
+  const label = plan.packageManager ?? plan.ecosystem;
+  // Plain lines on stderr, not a spinner: the package manager prints in between.
+  console.error(`Installing ${chalk.bold(terminalText(plan.packageSpec))} with ${label}…`);
+  await runCommand({ ...plan, label });
+  console.error(
+    `${chalk.green('✔')} Added ${terminalText(plan.packageSpec)} to ${terminalText(plan.projectRoot)}`,
+  );
 }

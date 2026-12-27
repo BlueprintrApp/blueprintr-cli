@@ -1,6 +1,6 @@
 /**
- * Package-manager executables this CLI may start, and nothing else. Core builds every install
- * command from these names; on Windows the npm-family shims may also be named with `.cmd`.
+ * Package-manager executables this CLI may start, and nothing else. Core builds every command
+ * from these names; on Windows the npm-family shims may also be named with `.cmd`.
  */
 export const ALLOWED_EXECUTABLES = Object.freeze([
   'npm',

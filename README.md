@@ -1,6 +1,6 @@
 # @blueprintr/cli
 
-Blueprintr CLI: search 16 package registries and add a package to your project with its own package manager. The command is `blueprintr`.
+Blueprintr CLI: search 16 package registries, and add, list, update and remove packages in any project with its own package manager. The command is `blueprintr`.
 
 Requires Node.js 22 or newer.
 
@@ -11,6 +11,23 @@ blueprintr add react
 ```
 
 Run `blueprintr` with no arguments for the interactive flow. `blueprintr add` also opens it. Use `blueprintr --help` for all commands and options.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `blueprintr search <query>` | Search one registry, several, or all of them |
+| `blueprintr info <package>` | Show a package's version, license and links |
+| `blueprintr add <package>` | Add a package |
+| `blueprintr install` | Install everything the project declares |
+| `blueprintr list` | List the packages the project uses; `--all` includes what they pull in |
+| `blueprintr outdated` | Show packages with newer versions |
+| `blueprintr update [package]` | Update one package, or all of them |
+| `blueprintr uninstall <package>` | Remove a package; `remove` works too |
+
+The commands are the same in every language. `blueprintr uninstall requests` runs `uv remove requests` in a uv project, and `blueprintr uninstall serde` runs `cargo remove serde` in a Rust one.
+
+`blueprintr <package>` is short for `add`. To add a package that has the name of a command, write `blueprintr add list`.
 
 ## Every major language
 
@@ -54,9 +71,23 @@ PyPI, the Go module proxy, pub.dev and Hackage offer no search for other clients
 
 ## What it runs
 
-Where an ecosystem has an add command, Blueprintr runs it in your project folder: `cargo add`, `uv add`, `composer require`, `dotnet add package` and the others. Your package manager must be installed. `--dry-run` shows the command without running it.
+Where an ecosystem has an add command, Blueprintr runs it in your project folder: `cargo add`, `uv add`, `composer require`, `dotnet add package` and the others. Your package manager must be installed. `--dry-run` shows the command without running it, for every command that runs one.
 
 Maven, Gradle, sbt, Mix, rebar3, Leiningen, the Clojure CLI, Cabal, Stack, R and cpanfile have no add command. For those, Blueprintr prints the exact lines to paste into the named file. It never edits a manifest itself.
+
+`list`, `outdated`, `update`, `install` and `uninstall` show the package manager's own output, under a line that names the command. In a folder with several languages, `list`, `outdated` and `install` cover each of them. `update` and `uninstall` change one project, so they ask which one, or need `--ecosystem`.
+
+| Managers | list | outdated | update | install | uninstall |
+| --- | --- | --- | --- | --- | --- |
+| npm, pnpm, Yarn 1, Bun, Deno, uv, Poetry, Pipenv, PDM, pixi, Cargo, Go, Composer, Bundler, Dart, Flutter | ✓ | ✓ | ✓ | ✓ | ✓ |
+| pip, .NET CLI | ✓ | ✓ | one package at a time | ✓ | ✓ |
+| Yarn 2 and newer | ✓ | — | one package at a time | ✓ | ✓ |
+| conda, mamba, gem | ✓ | ✓ | ✓ | — | ✓ |
+| Mix | ✓ | ✓ | ✓ | ✓ | — |
+| `npx jsr` | — | — | — | — | ✓ |
+| Maven, Gradle, sbt, rebar3, R, cpanm, cpanfile, Clojure CLI, Leiningen, Cabal, Stack | — | — | — | — | — |
+
+Where a manager has no such command, Blueprintr says what to do instead and changes nothing. `update` follows the manager's own rules: most stay inside the version range the project declares. `uninstall` with `gem` removes every installed version.
 
 Every command is built from plain arguments that are checked against each registry's naming rules, and only known package managers can be started.
 

@@ -3,22 +3,34 @@
 import { createRequire } from 'node:module';
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { resolveEcosystemIds } from '@blueprintr/core/ecosystems';
+import type { Action } from '@blueprintr/core/actions';
+import { getEcosystem, resolveEcosystemIds } from '@blueprintr/core/ecosystems';
+import { parsePackageSpec } from '@blueprintr/core/install';
+import {
+  resolveTargets,
+  runAction,
+  runForEach,
+  startFolder,
+} from './application/project-actions.js';
+import { InterruptedError } from './application/run-command.js';
+import { formatInfo } from './cli/info.js';
 import { detectProjectEcosystems, listEcosystems, resolveEcosystem } from './ecosystems/index.js';
 import {
   chooseEcosystem,
   installFromCommand,
   interactiveInstall,
+  printError,
   printPackages,
   printSearchResults,
   searchManyWithProgress,
   searchWithProgress,
-  terminalText,
 } from './cli/terminal.js';
 import type { AnyInstallerAdapter, InstallOptions } from './ecosystems/types.js';
 
 const { version } = createRequire(import.meta.url)('../package.json') as { version: string };
 
+/** The exit code shells use for a command that was stopped with Ctrl+C. */
+const INTERRUPTED = 130;
 const MIN_LIMIT = 1;
 const MAX_LIMIT = 30;
 
@@ -35,7 +47,7 @@ const program = new Command();
 
 program
   .name('blueprintr')
-  .description('Discover libraries in 16 package registries and add them to your project.')
+  .description('Search 16 package registries, and manage packages in any project.')
   .version(version)
   .option('-C, --project-root <path>', 'Target a project directory')
   .option(
@@ -50,9 +62,8 @@ program
   .option('--dry-run', 'Show the install plan without changing the project');
 
 function reportError(error: unknown): void {
-  const message = error instanceof Error ? error.message : error;
-  console.error(`${chalk.red('✖')} ${terminalText(message)}`);
-  process.exitCode = 1;
+  printError(error);
+  process.exitCode = error instanceof InterruptedError ? INTERRUPTED : 1;
 }
 
 /** Runs an action and reports any failure as one readable line instead of a stack trace. */
@@ -79,6 +90,33 @@ function searchEcosystemIds(options: Pick<CliOptions, 'ecosystem' | 'projectRoot
 }
 
 /**
+ * The one project to change in a folder that holds several kinds: asks in a terminal, and
+ * otherwise needs --ecosystem. Resolves to undefined when the question is cancelled.
+ */
+async function chooseOne<T extends { ecosystem: string; marker: string }>(
+  root: string,
+  projects: T[],
+  interactive: boolean,
+): Promise<T | undefined> {
+  if (projects.length === 1) return projects[0];
+  if (interactive && process.stdin.isTTY && process.stdout.isTTY) {
+    const id = await chooseEcosystem(
+      projects.map(({ ecosystem, marker }) => ({
+        id: ecosystem,
+        label: resolveEcosystem(ecosystem).label,
+        marker,
+      })),
+    );
+    return projects.find((project) => project.ecosystem === id);
+  }
+  throw new Error(
+    `${root} has more than one kind of project: ` +
+      `${projects.map(({ ecosystem, marker }) => `${ecosystem} (${marker})`).join(', ')}. ` +
+      `Choose one with --ecosystem, such as --ecosystem ${projects[0]?.ecosystem}.`,
+  );
+}
+
+/**
  * The one ecosystem an install uses: --ecosystem, else the project's own. A folder with more
  * than one kind of project asks in a terminal and otherwise needs --ecosystem.
  */
@@ -94,27 +132,14 @@ async function installEcosystem(
     return resolveEcosystem(id);
   }
   const detected = detectProjectEcosystems(options.projectRoot);
-  const [first, ...others] = detected?.ecosystems ?? [];
-  if (!detected || !first) return resolveEcosystem('npm');
-  if (!others.length) return resolveEcosystem(first.ecosystem);
-  const choices = detected.ecosystems.map((entry) => ({
-    id: entry.ecosystem,
-    label: resolveEcosystem(entry.ecosystem).label,
-    marker: entry.marker,
-  }));
-  if (interactive && process.stdin.isTTY && process.stdout.isTTY) {
-    const id = await chooseEcosystem(choices);
-    return id ? resolveEcosystem(id) : undefined;
-  }
-  throw new Error(
-    `${detected.root} has more than one kind of project: ` +
-      `${choices.map((choice) => `${choice.id} (${choice.marker})`).join(', ')}. ` +
-      `Choose one with --ecosystem, such as --ecosystem ${first.ecosystem}.`,
-  );
+  if (!detected?.ecosystems.length) return resolveEcosystem('npm');
+  const chosen = await chooseOne(detected.root, detected.ecosystems, interactive);
+  return chosen && resolveEcosystem(chosen.ecosystem);
 }
 
 /** Installs the named package, or opens the interactive search when none is given. */
 async function installTarget(packageSpec: string | undefined, options: CliOptions): Promise<void> {
+  startFolder(options.projectRoot);
   const ecosystem = await installEcosystem(options, !packageSpec);
   if (!ecosystem) return;
   if (packageSpec) {
@@ -168,12 +193,108 @@ program
     }),
   );
 
+/** Shows one package's details from its registry. */
+async function showInfo(
+  packageName: string,
+  options: CliOptions & { json?: boolean },
+): Promise<void> {
+  const { name, version: requested } = parsePackageSpec(packageName);
+  if (requested) {
+    throw new Error(`info shows the newest stable version. Leave out the version: ${name}.`);
+  }
+  const chosen = await installEcosystem(options, true);
+  if (!chosen) return;
+  const { readme: _readme, ...details } = await getEcosystem(chosen.id).getPackage(name);
+  if (options.json) console.log(JSON.stringify(details, null, 2));
+  else console.log(formatInfo(details, chosen.label).join('\n'));
+}
+
+program
+  .command('info <package>')
+  .description('Show a package’s version, license and links')
+  .option('--json', 'Print the details as JSON')
+  .action((packageName: string, _localOptions: Record<string, unknown>, command: Command) =>
+    run(() => showInfo(packageName, commandOptions(command))),
+  );
+
 program
   .command('add [package]')
   .description('Install a package, or search interactively when omitted')
   .action(
     (packageSpec: string | undefined, _localOptions: Record<string, unknown>, command: Command) =>
       run(() => installTarget(packageSpec, commandOptions<CliOptions>(command))),
+  );
+
+/** Runs a project-wide action for every language in the folder. */
+async function runEverywhere(
+  action: Action,
+  options: CliOptions & { all?: boolean },
+): Promise<void> {
+  const { all, dryRun } = options;
+  const succeeded = await runForEach(action, resolveTargets(options), {
+    ...(all ? { all } : {}),
+    ...(dryRun ? { dryRun } : {}),
+  });
+  if (!succeeded) process.exitCode = 1;
+}
+
+program
+  .command('list')
+  .description('List the packages this project uses')
+  .option('-a, --all', 'Include the packages they pull in')
+  .action((_localOptions: Record<string, unknown>, command: Command) =>
+    run(() => runEverywhere('list', commandOptions(command))),
+  );
+
+program
+  .command('outdated')
+  .description('Show packages with newer versions')
+  .action((_localOptions: Record<string, unknown>, command: Command) =>
+    run(() => runEverywhere('outdated', commandOptions(command))),
+  );
+
+program
+  .command('install [package]')
+  .description('Install everything the project declares, or add a package')
+  .action(
+    (packageSpec: string | undefined, _localOptions: Record<string, unknown>, command: Command) =>
+      run(() => {
+        const options = commandOptions<CliOptions>(command);
+        return packageSpec
+          ? installTarget(packageSpec, options)
+          : runEverywhere('install', options);
+      }),
+  );
+
+/** Updates or removes packages in one project; a folder with several kinds needs a choice. */
+async function runInOne(
+  action: 'update' | 'remove',
+  name: string | undefined,
+  options: CliOptions,
+): Promise<void> {
+  const targets = resolveTargets(options);
+  const target = await chooseOne(targets[0]?.projectRoot ?? '', targets, true);
+  if (!target) return;
+  await runAction(action, target, {
+    ...(name ? { name } : {}),
+    ...(options.dryRun ? { dryRun: true } : {}),
+  });
+}
+
+program
+  .command('update [package]')
+  .description('Update one package, or all of them')
+  .action(
+    (packageName: string | undefined, _localOptions: Record<string, unknown>, command: Command) =>
+      run(() => runInOne('update', packageName, commandOptions(command))),
+  );
+
+program
+  .command('uninstall <package>')
+  .alias('remove')
+  .description('Remove a package')
+  .action((packageName: string, _localOptions: Record<string, unknown>, command: Command) =>
+    run(() => runInOne('remove', packageName, commandOptions(command))),
   );
 
 program

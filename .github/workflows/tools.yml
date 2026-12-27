@@ -1,0 +1,79 @@
+name: Package managers
+
+# Runs the CLI against real package managers, so that every command it documents is known to work.
+on:
+  pull_request:
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tool:
+    name: ${{ matrix.tool }}
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tool: npm
+          - { tool: pnpm, setup: npm install --global pnpm }
+          - { tool: yarn, setup: npm install --global --force yarn@1 }
+          - { tool: yarn-berry, setup: corepack enable yarn }
+          - { tool: bun, setup: npm install --global bun }
+          - { tool: deno, setup: npm install --global deno }
+          - tool: jsr
+          - tool: pip
+          - { tool: uv, setup: pipx install uv }
+          - { tool: poetry, setup: pipx install poetry }
+          - { tool: pipenv, setup: pipx install pipenv }
+          - { tool: pdm, setup: pipx install pdm }
+          # Ubuntu 26.04 images no longer include conda.
+          - { tool: conda, os: ubuntu-24.04, setup: echo "$CONDA/bin" >> "$GITHUB_PATH" }
+          - tool: mamba
+            os: ubuntu-24.04
+            setup: |
+              sudo "$CONDA/bin/conda" install --yes --name base --channel conda-forge mamba
+              echo "$CONDA/bin" >> "$GITHUB_PATH"
+          - tool: pixi
+            setup: |
+              curl -fsSL https://pixi.sh/install.sh | bash
+              echo "$HOME/.pixi/bin" >> "$GITHUB_PATH"
+          - tool: dotnet
+          - tool: cargo
+          - tool: go
+          - tool: composer
+          - tool: bundler
+          - tool: gem
+          - tool: dart
+          - tool: flutter
+          - tool: mix
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: ruby/setup-ruby@v1
+        if: matrix.tool == 'bundler' || matrix.tool == 'gem'
+        with:
+          ruby-version: '3.4'
+      - uses: dart-lang/setup-dart@v1
+        if: matrix.tool == 'dart'
+      - uses: subosito/flutter-action@v2
+        if: matrix.tool == 'flutter'
+      - uses: erlef/setup-beam@v1
+        if: matrix.tool == 'mix'
+        with:
+          otp-version: '27'
+          elixir-version: '1.18'
+      - run: npm ci
+      - run: npm run build
+      - if: matrix.setup
+        run: ${{ matrix.setup }}
+      - run: node test/tools/run.mjs ${{ matrix.tool }}
