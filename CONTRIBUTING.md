@@ -1,0 +1,42 @@
+# Contributing
+
+This repository holds the `blueprintr` command, published as [@blueprintr/cli](https://www.npmjs.com/package/@blueprintr/cli). Registries, project detection and the commands of each package manager are described in [blueprintr-core](https://github.com/BlueprintrApp/blueprintr-core), not here. [AGENTS.md](AGENTS.md) holds the project rules; this is the short version for a change.
+
+## Set up once
+
+Use Node.js 22 or newer.
+
+```sh
+npm ci
+npm run build
+node dist/cli.js --help
+```
+
+## Make a change
+
+1. Branch from the latest `main`, with one concern for each branch: `feat/…`, `fix/…`, `refactor/…`, `test/…`, `docs/…` or `chore/…`.
+2. Put code where it belongs:
+   - what a command does: `src/application`;
+   - what it asks and prints: `src/cli`;
+   - the bridge to blueprintr-core: `src/ecosystems`;
+   - tests: `test`, and `test/tools` for runs with real package managers.
+3. Add or update tests for the behaviour you change. A bug fix starts with a test that fails without the fix.
+4. Update the README when a command, a setting or what is supported changes.
+
+## Check before pushing
+
+```sh
+npm run check
+```
+
+CI runs them again. Do not skip or delete a test to get a green result.
+
+## Pull request
+
+- Use a title such as `fix: check renv packages from a CRAN mirror`.
+- Fill in [the template](.github/pull_request_template.md): what changes for people, the checks you ran and their results, and how to undo it.
+- Keep `.env` files, secrets, build output and unrelated changes out of the diff.
+
+## Release
+
+Raise `version` in `package.json` in a pull request. After the merge, publish a GitHub release whose tag is `v` and that version. The `Release` workflow checks the tag, runs the tests and publishes to npm. For that, the package's settings on npm must name this repository and `release.yml` as its trusted publisher.
