@@ -65,8 +65,8 @@
     "@types/node": "22.20.5",
     "@types/prompts": "2.4.9",
     "esbuild": "0.28.2",
-    "oxlint": "1.87.0",
-    "prettier": "3.9.10",
+    "oxlint": "1.99.0",
+    "prettier": "3.10.3",
     "typescript": "6.0.3"
   },
   "publishConfig": {
