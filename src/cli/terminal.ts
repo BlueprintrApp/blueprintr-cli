@@ -350,9 +350,8 @@ export function printActionHeading(registry: string, plan: ActionPlan): void {
   console.error(chalk.dim(`  ${plan.display}`));
 }
 
-/** Says only that the tool finished: some report success for a package that was never there. */
-export function printFinished(label: string): void {
-  console.error(`${chalk.green('✔')} ${label} finished`);
+export function printSuccess(message: string): void {
+  console.error(`${chalk.green('✔')} ${terminalText(message)}`);
 }
 
 export function printError(error: unknown): void {

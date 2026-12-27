@@ -1,5 +1,5 @@
 /**
- * Package-manager executables this CLI may start, and nothing else. Core builds every command
+ * Package managers and osv-scanner: the programs this CLI may start, and nothing else. Core builds every command
  * from these names; on Windows the npm-family shims may also be named with `.cmd`.
  */
 export const ALLOWED_EXECUTABLES = Object.freeze([
@@ -27,6 +27,7 @@ export const ALLOWED_EXECUTABLES = Object.freeze([
   'flutter',
   'cpanm',
   'mix',
+  'osv-scanner',
 ]);
 
 const INSTALLER_COMMAND = new RegExp(`^(?:${ALLOWED_EXECUTABLES.join('|')})(?:\\.cmd)?$`);

@@ -67,7 +67,7 @@ $ blueprintr audit
   left out, because the project does not depend on it.
 - npm and others exit with 1 both for a problem and when they could not check, so the message says that the
   audit did not pass. osv-scanner uses other codes when it could not check, so there the message says that.
-- Without osv-scanner: `Cargo has no audit command. Install osv-scanner, then run this again:` and the link.
+- Without osv-scanner: `Cargo needs osv-scanner for an audit. Install it, then run this again:` and the link.
 - Without a lockfile: `No Cargo.lock in <folder>. Create it with "blueprintr install".`
 - The tools send package names and versions to their registry or to osv.dev. The docs say so.
 - For Go, osv-scanner leaves out problems in code that the project never calls.
