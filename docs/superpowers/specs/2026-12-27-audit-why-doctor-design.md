@@ -1,6 +1,6 @@
 # `audit`, `why` and `doctor`
 
-Date: 2026-12-27. Status: draft, waiting for approval.
+Date: 2026-12-27. Status: approved 2026-12-27.
 Builds on [the central CLI](2026-12-26-central-cli-design.md) and keeps its rules.
 
 ## Why
@@ -49,7 +49,7 @@ $ blueprintr audit
 ◆ npm · pnpm
   pnpm audit
   …pnpm's own output…
-✖ pnpm reports problems. See its output above.
+✖ pnpm audit did not pass. See the output above.
 ◆ crates.io · Cargo
   osv-scanner scan source --lockfile Cargo.lock
   …osv-scanner's own output…
@@ -61,6 +61,12 @@ $ blueprintr audit
   a missing tool, a missing lockfile, no network, or a language that cannot be checked.
 - **.NET needs care.** `dotnet list package --vulnerable` exits with 0 even when it lists vulnerable
   packages. Blueprintr passes its output through and looks for advisory links in it.
+- **pip needs care too.** osv-scanner says "No issues found" for a `requirements.txt` whose packages have
+  no exact version, because it cannot check them. So Blueprintr checks what is installed: it writes the
+  output of `python -m pip list --format=freeze` to a temporary folder, checks that, and deletes it. pip itself is
+  left out, because the project does not depend on it.
+- npm and others exit with 1 both for a problem and when they could not check, so the message says that the
+  audit did not pass. osv-scanner uses other codes when it could not check, so there the message says that.
 - Without osv-scanner: `Cargo has no audit command. Install osv-scanner, then run this again:` and the link.
 - Without a lockfile: `No Cargo.lock in <folder>. Create it with "blueprintr install".`
 - The tools send package names and versions to their registry or to osv.dev. The docs say so.
@@ -69,7 +75,7 @@ $ blueprintr audit
 | Checked by | Managers |
 |---|---|
 | Its own command | npm, pnpm, Yarn 1, Bun, Deno, uv, Composer: `audit`. Yarn 2+: `yarn npm audit --all --recursive`. Mix: `mix hex.audit`. .NET: `dotnet list package --vulnerable --include-transitive` |
-| osv-scanner, with this file | pip `requirements.txt`, Poetry `poetry.lock`, PDM `pdm.lock`, Pipenv `Pipfile.lock`, Cargo `Cargo.lock`, Go `go.mod`, Bundler `Gemfile.lock`, Dart and Flutter `pubspec.lock`, Maven `pom.xml`, Gradle `gradle.lockfile`, renv `renv.lock`, Cabal `cabal.project.freeze`, Stack `stack.yaml.lock` |
+| osv-scanner, with this file | pip: the installed packages, as above. Poetry `poetry.lock`, PDM `pdm.lock`, Pipenv `Pipfile.lock`, Cargo `Cargo.lock`, Go `go.mod`, Bundler `Gemfile.lock`, Dart and Flutter `pubspec.lock`, Maven `pom.xml`, Gradle `gradle.lockfile`, renv `renv.lock`, Cabal `cabal.project.freeze`, Stack `stack.yaml.lock` |
 | Not possible yet | conda, mamba, pixi, gem, sbt, rebar3, R and pak without renv, cpanm, cpanfile, Clojure CLI, Leiningen. `npx jsr` points to npm |
 
 Pipenv has an `audit` command, but it stops to ask whether it may install another tool. That hangs or
@@ -134,7 +140,9 @@ Project: /home/me/shop
   - there is a lockfile, if `audit` needs one;
   - osv-scanner is installed, if `audit` needs it;
   - the manager is new enough, where a Blueprintr command is known to need a certain version. A minimum is
-    added only when it is confirmed by release notes or by running the older version.
+    added only when it is confirmed by release notes or by running the older version. Confirmed so far, by
+    running them: Bun 1.2.15 for `audit` and 1.2.19 for `why`; Deno 2.6.0 for `audit`, 2.8.0 for `why` and
+    2.9.0 for `list`.
 - ✖ is a problem: a command will fail. ! is a warning. Exit code 1 only when there is a problem.
 - It only reads files and runs each tool's version command, at most 10 seconds each, side by side.
 - For Maven, Gradle and others that Blueprintr never starts, it says so instead of checking them.
