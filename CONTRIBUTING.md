@@ -8,6 +8,7 @@ Use Node.js 22 or newer.
 
 ```sh
 npm ci
+bash scripts/install-hooks.bash   # commit messages, secret files, and all checks before a push
 npm run build
 node dist/cli.js --help
 ```
@@ -29,7 +30,7 @@ node dist/cli.js --help
 npm run check
 ```
 
-CI runs them again. Do not skip or delete a test to get a green result.
+The pre-push hook runs the same command, and CI repeats it. Do not skip or delete a test to get a green result.
 
 ## Pull request
 

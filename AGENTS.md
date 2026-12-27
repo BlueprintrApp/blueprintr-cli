@@ -19,7 +19,7 @@ Say what happens, in plain words and sentence case. An error says what went wron
 
 ## Checks
 
-Run these before pushing:
+Run this before pushing. The pre-push hook runs it too:
 
 ```sh
 npm run check
