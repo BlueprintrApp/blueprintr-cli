@@ -36,7 +36,7 @@ jobs:
           - tool: mamba
             os: ubuntu-24.04
             setup: |
-              sudo "$CONDA/bin/conda" install --yes --name base --channel conda-forge mamba
+              sudo "$CONDA/bin/conda" install --yes --name base --override-channels --channel conda-forge mamba
               echo "$CONDA/bin" >> "$GITHUB_PATH"
           - tool: pixi
             setup: |
