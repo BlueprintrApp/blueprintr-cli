@@ -102,7 +102,7 @@ Where a manager has no such command, Blueprintr says what to do instead and chan
 
 `blueprintr audit` exits with 0 only when every language in the folder was checked and nothing was found, so it can guard a CI job. A missing tool, a missing lockfile, no network or a language it cannot check all count as a failure. Use `--ecosystem` to check one language.
 
-Where a package manager has no audit of its own, Blueprintr uses Google's free [osv-scanner](https://google.github.io/osv-scanner/installation/), which you install once. The tools send the names and versions of your packages to their registry or to osv.dev.
+Where a package manager has no audit of its own, Blueprintr uses Google's free [osv-scanner](https://google.github.io/osv-scanner/installation/), which you install once. In an `renv.lock`, packages from GitHub or Bioconductor cannot be checked this way; the audit names them. The tools send the names and versions of your packages to their registry or to osv.dev.
 
 - To accept a finding, use the tool's own settings, such as `osv-scanner.toml` in the project folder.
 - For Go, osv-scanner leaves out problems in code that the project never calls.
