@@ -59,7 +59,7 @@ test('the logo and colours stay out of output that is not for a terminal', () =>
   const result = runCli(['--help'], { cwd: makeProject(), tools: fakeTools({}) });
   assert.equal(result.status, 0);
   assert.match(result.stdout, /^Usage: blueprintr/);
-  assert.doesNotMatch(result.stdout, /●|One tool for every/);
+  assert.doesNotMatch(result.stdout, /[█▀▄]|One tool for every/);
 });
 
 /** Talks to "blueprintr mcp" the way an assistant does, one JSON message on each line. */
