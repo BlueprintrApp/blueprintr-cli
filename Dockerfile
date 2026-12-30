@@ -10,6 +10,6 @@ ENV NODE_ENV=production
 WORKDIR /opt/blueprintr
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
-COPY --from=build /app/dist/cli.js ./dist/cli.js
+COPY --from=build /app/dist ./dist
 USER node
 ENTRYPOINT ["node", "/opt/blueprintr/dist/cli.js"]

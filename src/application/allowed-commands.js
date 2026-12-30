@@ -1,6 +1,6 @@
 /**
- * Package managers and osv-scanner: the programs this CLI may start, and nothing else. Core builds every command
- * from these names; on Windows the npm-family shims may also be named with `.cmd`.
+ * Package managers, osv-scanner and Git: the programs this CLI may start, and nothing else. Core
+ * builds every command, except the one of Git, which only asks whether files have changes; on Windows the npm-family shims may also be named with `.cmd`.
  */
 export const ALLOWED_EXECUTABLES = Object.freeze([
   'npm',
@@ -28,6 +28,7 @@ export const ALLOWED_EXECUTABLES = Object.freeze([
   'cpanm',
   'mix',
   'osv-scanner',
+  'git',
 ]);
 
 const INSTALLER_COMMAND = new RegExp(`^(?:${ALLOWED_EXECUTABLES.join('|')})(?:\\.cmd)?$`);

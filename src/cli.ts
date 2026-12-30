@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import * as clack from '@clack/prompts';
 import { Command } from 'commander';
 import chalk from 'chalk';
 import type { Action } from '@blueprintr/core/actions';
@@ -14,8 +16,14 @@ import {
 } from './application/project-actions.js';
 import { countFindings, examine } from './application/doctor.js';
 import { InterruptedError } from './application/run-command.js';
+import { CI_LEVELS, checkProject, parseLevel, reasonsToFail } from './application/check.js';
+import { formatProjectReport } from './cli/check.js';
+import { createProject } from './cli/create.js';
 import { formatReport } from './cli/doctor.js';
 import { formatInfo } from './cli/info.js';
+import { logoLines, printLogo } from './cli/logo.js';
+import { CancelledError, answer, canAsk } from './cli/prompts.js';
+import { upgradeProject } from './cli/upgrade.js';
 import { detectProjectEcosystems, listEcosystems, resolveEcosystem } from './ecosystems/index.js';
 import {
   chooseEcosystem,
@@ -26,6 +34,7 @@ import {
   printSearchResults,
   searchManyWithProgress,
   searchWithProgress,
+  withSpinner,
 } from './cli/terminal.js';
 import type { AnyInstallerAdapter, InstallOptions } from './ecosystems/types.js';
 
@@ -64,6 +73,11 @@ program
   .option('--dry-run', 'Show the install plan without changing the project');
 
 function reportError(error: unknown): void {
+  if (error instanceof CancelledError) {
+    clack.cancel('Cancelled. Nothing was changed.');
+    process.exitCode = INTERRUPTED;
+    return;
+  }
   printError(error);
   process.exitCode = error instanceof InterruptedError ? INTERRUPTED : 1;
 }
@@ -101,7 +115,7 @@ async function chooseOne<T extends { ecosystem: string; marker: string }>(
   interactive: boolean,
 ): Promise<T | undefined> {
   if (projects.length === 1) return projects[0];
-  if (interactive && process.stdin.isTTY && process.stdout.isTTY) {
+  if (interactive && canAsk()) {
     const id = await chooseEcosystem(
       projects.map(({ ecosystem, marker }) => ({
         id: ecosystem,
@@ -327,10 +341,106 @@ program
     }),
   );
 
+/** Reports on a project; with a level, for a CI job to pass or fail. */
+async function showCheck(
+  options: CliOptions & { json?: boolean; ci?: string | true },
+): Promise<void> {
+  const level = options.ci && parseLevel(options.ci === true ? 'high' : options.ci);
+  const report = await withSpinner(
+    'Checking the packages…',
+    () => checkProject(options.projectRoot),
+    { silent: Boolean(options.json) },
+  );
+  if (options.json) console.log(JSON.stringify({ blueprintr: version, ...report }, null, 2));
+  else console.log(formatProjectReport(report).join('\n'));
+  const reasons = reasonsToFail(report, level || undefined);
+  for (const reason of reasons) printError(reason);
+  if (reasons.length) process.exitCode = 1;
+}
+
+program
+  .command('check')
+  .description('Report the vulnerabilities, updates and lockfile of a JavaScript project')
+  .option('--json', 'Print the report as JSON')
+  .option(
+    '--ci [level]',
+    `Fail when a problem is at this level or above: ${CI_LEVELS.join(', ')} (default: high)`,
+  )
+  .action((_localOptions: Record<string, unknown>, command: Command) =>
+    run(() => showCheck(commandOptions(command))),
+  );
+
+async function upgrade(name: string | undefined, options: CliOptions): Promise<void> {
+  if (!(await upgradeProject({ ...options, ...(name ? { name } : {}) }))) process.exitCode = 1;
+}
+
+program
+  .command('upgrade [package]')
+  .description('Move to newer versions, also past the ranges in package.json')
+  .option('--safe', 'Take only versions that should not break anything')
+  .option('-y, --yes', 'Take the newest of everything without asking')
+  .option('--test', 'Run the project’s own tests afterwards')
+  .option('--allow-dirty', 'Go on when package.json or the lockfile has uncommitted changes')
+  .action((name: string | undefined, _localOptions: Record<string, unknown>, command: Command) =>
+    run(() => upgrade(name, commandOptions(command))),
+  );
+
+program
+  .command('create [name]')
+  .description('Start a new JavaScript project with the framework’s own starter')
+  .option('-s, --starter <name>', 'What to start with, such as next, react, vue or nest')
+  .option('-w, --with <names>', 'What to add, separated by commas, such as drizzle,zod')
+  .option('-y, --yes', 'Start without asking')
+  .action((name: string | undefined, _localOptions: Record<string, unknown>, command: Command) =>
+    run(() => {
+      printLogo(version);
+      return createProject({ ...commandOptions<CliOptions>(command), ...(name ? { name } : {}) });
+    }),
+  );
+
+program
+  .command('mcp')
+  .description('Serve these commands to an AI assistant (Model Context Protocol)')
+  .action(() =>
+    run(async () => {
+      // Loaded only here, because no other command needs it.
+      const { serveMcp } = await import('./mcp.js');
+      serveMcp(version, fileURLToPath(import.meta.url));
+    }),
+  );
+
+/** What "blueprintr" alone opens: a choice of what people most often come for. */
+async function openMenu(options: CliOptions): Promise<void> {
+  if (!canAsk()) return installTarget(undefined, options);
+  printLogo(version);
+  const choice = await answer(
+    clack.select<'add' | 'check' | 'upgrade' | 'create'>({
+      message: 'What do you want to do?',
+      options: [
+        { value: 'add', label: 'Add a package', hint: 'search and install' },
+        { value: 'check', label: 'Check this project', hint: 'vulnerabilities and updates' },
+        { value: 'upgrade', label: 'Upgrade packages', hint: 'you choose which' },
+        { value: 'create', label: 'Start a new project', hint: 'Next.js, React, NestJS and more' },
+      ],
+    }),
+  );
+  if (choice === 'add') return installTarget(undefined, options);
+  if (choice === 'check') return showCheck(options);
+  if (choice === 'upgrade') return upgrade(undefined, options);
+  return createProject(options);
+}
+
+program.addHelpText('beforeAll', () =>
+  process.stdout.isTTY ? `\n${logoLines(version, process.stdout.columns ?? 80).join('\n')}\n` : '',
+);
+
 program
   .argument('[package]', 'Package to install (shorthand for add)')
   .action((packageSpec: string | undefined) =>
-    run(() => installTarget(packageSpec, commandOptions<CliOptions>(program))),
+    run(() => {
+      const options = commandOptions<CliOptions>(program);
+      return packageSpec ? installTarget(packageSpec, options) : openMenu(options);
+    }),
   );
 
 program.showHelpAfterError();

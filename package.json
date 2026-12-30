@@ -1,6 +1,6 @@
 {
   "name": "@blueprintr/cli",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Search 16 package registries (npm, PyPI, Maven Central, NuGet, crates.io, Go, Packagist, RubyGems and more) and add, list, update and remove packages in any project with its own package manager",
   "keywords": [
     "cli",
@@ -30,10 +30,11 @@
   },
   "files": [
     "dist/cli.js",
+    "dist/mcp.js",
     "README.md"
   ],
   "scripts": {
-    "build": "npm run typecheck && esbuild src/cli.ts --bundle --platform=node --format=esm --target=node22 --external:chalk --external:commander --external:ora --external:prompts --outfile=dist/cli.js",
+    "build": "npm run typecheck && esbuild src/cli.ts src/mcp.ts --bundle --platform=node --format=esm --target=node22 --packages=external --external:./mcp.js --outdir=dist",
     "cli": "node dist/cli.js",
     "lint": "oxlint --config oxlint.config.json src",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -47,11 +48,14 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@blueprintr/core": "^1.3.0",
+    "@blueprintr/core": "^1.4.0",
+    "@clack/prompts": "^1.9.1",
+    "@modelcontextprotocol/server": "^2.6.0",
     "chalk": "^6.0.0",
     "commander": "^15.0.0",
     "ora": "^10.0.0",
-    "prompts": "^2.4.2"
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
   },
   "repository": {
     "type": "git",
@@ -63,7 +67,6 @@
   "license": "MIT",
   "devDependencies": {
     "@types/node": "26.6.12",
-    "@types/prompts": "2.4.9",
     "esbuild": "0.28.2",
     "oxlint": "1.99.0",
     "prettier": "3.10.3",

@@ -9,8 +9,8 @@ test('every command core can plan is on the CLI allow-list', () => {
   }
 });
 
-test('the allow-list holds only known package managers', () => {
-  assert.deepEqual([...ALLOWED_EXECUTABLES].sort(), [...COMMAND_EXECUTABLES].sort());
+test('the allow-list holds only known package managers and Git', () => {
+  assert.deepEqual([...ALLOWED_EXECUTABLES].sort(), [...COMMAND_EXECUTABLES, 'git'].sort());
   for (const command of ['sh', 'cmd', 'powershell', 'node', 'npm.exe', 'npm;calc', 'npm ', '']) {
     assert.equal(isAllowedExecutable(command), false, command);
   }

@@ -10,12 +10,16 @@ blueprintr search react
 blueprintr add react
 ```
 
-Run `blueprintr` with no arguments for the interactive flow. `blueprintr add` also opens it. Use `blueprintr --help` for all commands and options.
+Run `blueprintr` with no arguments to choose what to do: add a package, check the project, upgrade it, or start a new one. Use `blueprintr --help` for all commands and options.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
+| `blueprintr create [name]` | Start a new JavaScript project with the framework's own starter |
+| `blueprintr check` | One report: vulnerabilities, updates and the lockfile of a JavaScript project |
+| `blueprintr upgrade [package]` | Move to newer versions; `--safe` takes only those that should not break anything |
+| `blueprintr mcp` | Serve these commands to an AI assistant |
 | `blueprintr search <query>` | Search one registry, several, or all of them |
 | `blueprintr info <package>` | Show a package's version, license and links |
 | `blueprintr add <package>` | Add a package |
@@ -28,9 +32,54 @@ Run `blueprintr` with no arguments for the interactive flow. `blueprintr add` al
 | `blueprintr why <package>` | Explain what pulled a package in |
 | `blueprintr doctor` | Check that this machine has what the project needs |
 
-The commands are the same in every language. `blueprintr uninstall requests` runs `uv remove requests` in a uv project, and `blueprintr uninstall serde` runs `cargo remove serde` in a Rust one.
+`create`, `check` and `upgrade` are for JavaScript and TypeScript for now. The other commands are the same in every language. `blueprintr uninstall requests` runs `uv remove requests` in a uv project, and `blueprintr uninstall serde` runs `cargo remove serde` in a Rust one.
 
 `blueprintr <package>` is short for `add`. To add a package that has the name of a command, write `blueprintr add list`.
+
+## Check and upgrade
+
+`blueprintr check` reads the lockfile of npm, pnpm, Yarn or Bun, and runs nothing of the project. It lists known vulnerabilities with the way each one got in, newer versions split into safe ones and those that may break something, deprecated packages, and whether `package.json` matches the lockfile.
+
+```sh
+blueprintr check                  # a report for people
+blueprintr check --json           # the same for programs
+blueprintr check --ci             # fail at a high or critical problem
+blueprintr check --ci moderate    # choose the level: critical, high, moderate or low
+```
+
+It exits with 1 when something could not be checked. With `--ci` it also fails for a problem at or above the level, a problem without a level, and a lockfile that does not match.
+
+`blueprintr upgrade` lets you pick what moves. `--safe` takes every version that should not break anything, the way `^` in `package.json` does, without asking. It also renews vulnerable packages deep in the tree with npm, pnpm, and Yarn 2 and newer. Then it checks again. For what is left, it prints the lines that force a fixed version; you paste them yourself.
+
+```sh
+blueprintr upgrade --safe --test  # upgrade, then run the project's own tests
+blueprintr upgrade react          # one package, to its newest version
+blueprintr upgrade --safe --dry-run
+```
+
+It keeps `^`, `~` or an exact version as you wrote it, and leaves other ranges to you. It stops when `package.json` or the lockfile has uncommitted changes, unless you add `--allow-dirty`. It never commits.
+
+Package names and versions go to the npm registry and [OSV](https://osv.dev). Packages that are not known to be public are left out and listed as not checked.
+
+## Start a project
+
+`blueprintr create` asks what to build with and what to add, shows the commands, and runs them. Without questions:
+
+```sh
+blueprintr create my-app --starter next --with drizzle,zod --manager pnpm
+```
+
+It runs the official starter of Next.js, Nuxt, SvelteKit, Astro, React Router, React, Vue, Angular, Svelte, Solid, Preact, NestJS, Hono or Expo, or plain TypeScript with Vite.
+
+## AI assistants
+
+`blueprintr mcp` is a server for the [Model Context Protocol](https://modelcontextprotocol.io). It runs on your computer. Add it to your assistant with the command `blueprintr` and the argument `mcp`, for example:
+
+```sh
+claude mcp add blueprintr -- blueprintr mcp
+```
+
+Four tools only read: check a project, search, look at a package, and explain why one is there. Three change the project: add, remove and upgrade. Each of those can show its command first without running it.
 
 ## Every major language
 
@@ -108,7 +157,7 @@ Where a package manager has no audit of its own, Blueprintr uses Google's free [
 - For Go, osv-scanner leaves out problems in code that the project never calls.
 - Maven and Stack are not covered. osv-scanner skips packages whose version is inherited, and would still report that all is well.
 
-Every command is built from plain arguments that are checked against each registry's naming rules, and only known package managers and osv-scanner can be started.
+Every command is built from plain arguments that are checked against each registry's naming rules, and only known package managers, osv-scanner and Git can be started. Git only says whether files have changes.
 
 Package data comes live from each registry through [@blueprintr/core](https://www.npmjs.com/package/@blueprintr/core).
 

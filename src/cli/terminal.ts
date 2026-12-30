@@ -1,11 +1,12 @@
+import * as clack from '@clack/prompts';
 import chalk from 'chalk';
 import ora from 'ora';
-import prompts from 'prompts';
 import { searchEcosystems } from '@blueprintr/core/ecosystems';
 import type { ActionPlan } from '@blueprintr/core/actions';
 import type { EcosystemSearchResult } from '@blueprintr/core/ecosystems';
 import { runCommand } from '../application/run-command.js';
 import { groupOptionalPlatformBinaries } from './package-groups.js';
+import { answer, canAsk, confirm } from './prompts.js';
 import type {
   CommandPlan,
   InstallOptions,
@@ -42,12 +43,22 @@ function compactText(value: unknown, maxLength = 88): string {
   return text.length > maxLength ? `${text.slice(0, maxLength - 1).trimEnd()}…` : text;
 }
 
-function onCancel(): void {
-  console.log(chalk.yellow('\nCancelled.'));
-}
-
 const searchLabel = (mode: 'keyword' | 'exact') =>
   mode === 'exact' ? 'exact name lookup' : 'keyword search';
+
+/** Shows that something is going on. On stderr, only to people, and never with --json. */
+export async function withSpinner<T>(
+  text: string,
+  work: () => Promise<T>,
+  { silent = false } = {},
+): Promise<T> {
+  const spinner = ora({ text, isSilent: silent || !process.stderr.isTTY }).start();
+  try {
+    return await work();
+  } finally {
+    spinner.stop();
+  }
+}
 
 export async function searchWithProgress<TPackage>(
   query: string,
@@ -132,87 +143,66 @@ export function printSearchResults(results: EcosystemSearchResult[], query: stri
 }
 
 function printWelcome(ecosystem: InstallerAdapter<unknown>, project: ProjectContext): void {
-  console.log();
-  console.log(`  ${chalk.bold.cyan('◆ blueprintr')} ${chalk.dim('/ package workbench')}`);
-  console.log(`  ${chalk.dim('Find packages. Pick one. Add it to this project.')}`);
-  console.log();
-  console.log(`  ${chalk.dim('PROJECT')}  ${chalk.bold(terminalText(project.projectName))}`);
-  console.log(`  ${chalk.dim('PATH')}     ${terminalText(project.projectRoot)}`);
-  const source = [
-    ecosystem.label,
-    chalk.dim('·'),
-    chalk.dim('MANAGER'),
-    project.packageManager ?? '',
-  ].join('  ');
-  console.log(`  ${chalk.dim('SOURCE')}   ${source}`);
-  console.log(
-    `  ${chalk.dim('─'.repeat(Math.min(Math.max((process.stdout.columns ?? 44) - 4, 20), 56)))}`,
-  );
-  console.log();
-}
-
-async function confirmPrompt(message: string): Promise<boolean | undefined> {
-  const { confirmed } = (await prompts(
-    { type: 'confirm', name: 'confirmed', message, initial: true },
-    { onCancel },
-  )) as { confirmed?: boolean };
-  return confirmed;
+  clack.intro(chalk.bold('Add a package'));
+  const manager = project.packageManager ? ` ${chalk.dim('with')} ${project.packageManager}` : '';
+  clack.log.message([
+    `${chalk.dim('Project')}  ${chalk.bold(terminalText(project.projectName))}`,
+    `${chalk.dim('Folder')}   ${terminalText(project.projectRoot)}`,
+    `${chalk.dim('Source')}   ${ecosystem.label}${manager}`,
+  ]);
 }
 
 /** Asks which ecosystem to use when a folder holds more than one kind of project. */
-export async function chooseEcosystem(
+export const chooseEcosystem = (
   choices: { id: string; label: string; marker: string }[],
-): Promise<string | undefined> {
-  const { ecosystem } = (await prompts(
-    {
-      type: 'select',
-      name: 'ecosystem',
+): Promise<string> =>
+  answer(
+    clack.select<string>({
       message: 'This folder has more than one kind of project. Which one?',
-      choices: choices.map((choice) => ({
-        title: `${terminalText(choice.label)} ${chalk.dim(`(${terminalText(choice.marker)})`)}`,
+      options: choices.map((choice) => ({
         value: choice.id,
+        label: terminalText(choice.label),
+        hint: terminalText(choice.marker),
       })),
-    },
-    { onCancel },
-  )) as { ecosystem?: string };
-  return ecosystem;
-}
+    }),
+  );
 
 /** Step 1: asks for a search term until the registry returns at least one installable package. */
 async function searchUntilMatch(
   ecosystem: InstallerAdapter<unknown>,
   options: InstallOptions,
-): Promise<unknown[] | undefined> {
-  const message =
-    ecosystem.searchMode === 'exact'
-      ? `Enter an exact ${ecosystem.label} package name (such as ${ecosystem.nameExample})`
-      : `Search ${ecosystem.label} packages`;
+): Promise<unknown[]> {
+  const exact = ecosystem.searchMode === 'exact';
   while (true) {
-    const { query } = (await prompts(
-      {
-        type: 'text',
-        name: 'query',
-        message: `${chalk.dim('01 / 03')}  ${message}`,
-        validate: (value: string) => (value.trim() ? true : 'Enter a package name or search term.'),
-      },
-      { onCancel },
-    )) as { query?: string };
-    if (!query?.trim()) return undefined;
-
-    const found = await searchWithProgress(
-      query.trim(),
-      options.limit ?? DEFAULT_RESULT_LIMIT,
-      ecosystem,
+    const query = await answer(
+      clack.text({
+        message: exact
+          ? `Which ${ecosystem.label} package? It needs the exact name`
+          : `Search ${ecosystem.label}`,
+        placeholder: ecosystem.nameExample,
+        validate: (value) => (value?.trim() ? undefined : 'Enter a package name or search term.'),
+      }),
     );
-    const { visible, hidden } = groupOptionalPlatformBinaries(found);
-    if (hidden) {
-      console.log(
-        `  ${chalk.dim(`Grouped ${hidden} @next/swc platform binaries; Next.js installs the matching binary automatically.`)}`,
-      );
+    const spinner = clack.spinner();
+    spinner.start(`Searching ${ecosystem.label}`);
+    let found: unknown[];
+    try {
+      found = await ecosystem.search(query.trim(), options.limit ?? DEFAULT_RESULT_LIMIT);
+    } catch (error) {
+      spinner.error(`${ecosystem.label} search failed`);
+      throw error;
     }
-    if (visible.length) return visible;
-
-    if ((await confirmPrompt('No matches. Try another search?')) !== true) return undefined;
+    // Next.js installs the matching platform binary by itself.
+    const { visible } = groupOptionalPlatformBinaries(found);
+    if (visible.length) {
+      spinner.stop(`Found ${visible.length} ${visible.length === 1 ? 'package' : 'packages'}`);
+      return visible;
+    }
+    spinner.stop(
+      exact
+        ? `No ${ecosystem.label} package has exactly this name`
+        : `Nothing found for ${terminalText(query)}`,
+    );
   }
 }
 
@@ -220,39 +210,37 @@ async function searchUntilMatch(
 async function choosePackage(
   ecosystem: InstallerAdapter<unknown>,
   packages: unknown[],
-): Promise<unknown | undefined> {
-  const { selectedPackage } = (await prompts(
-    {
-      type: 'autocomplete',
-      name: 'selectedPackage',
-      message: `${chalk.dim('02 / 03')}  Choose a package`,
-      choices: packages.map((item) => ({
-        title: terminalText(ecosystem.formatPackage(item)),
-        value: item,
+): Promise<unknown> {
+  const index = await answer(
+    clack.autocomplete<number>({
+      message: 'Choose a package',
+      placeholder: 'Type to narrow down',
+      maxItems: 10,
+      options: packages.map((item, at) => ({
+        value: at,
+        label: terminalText(ecosystem.formatPackage(item)),
+        hint: compactText(ecosystem.describePackage(item), 60),
       })),
-    },
-    { onCancel },
-  )) as { selectedPackage?: unknown };
-  return selectedPackage;
+    }),
+  );
+  return packages[index];
 }
 
 /** Step 3: confirms the exact install command before anything changes on disk. */
 async function confirmInstall(plan: CommandPlan): Promise<boolean> {
-  const target = plan.projectName ? `${plan.projectName} (${plan.projectRoot})` : plan.projectRoot;
-  const manager = plan.packageManager ? ` with ${chalk.bold(plan.packageManager)}` : '';
-  const confirmed = await confirmPrompt(
-    `${chalk.dim('03 / 03')}  Install ${chalk.cyan(plan.packageSpec)}${manager} in ${target}?`,
-  );
-  if (confirmed === true) return true;
-  if (confirmed === false) console.log(chalk.yellow('Install cancelled.'));
+  clack.note([plan.command, ...plan.args].join(' '), 'This will run');
+  if (await confirm(`Add it to ${terminalText(plan.projectName || plan.projectRoot)}?`)) {
+    return true;
+  }
+  clack.cancel('Nothing was changed.');
   return false;
 }
 
-async function interactiveInstallSession(
+export async function interactiveInstall(
   ecosystem: InstallerAdapter<unknown>,
-  options: InstallOptions,
+  options: InstallOptions = {},
 ): Promise<void> {
-  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+  if (!canAsk()) {
     throw new Error(
       'Interactive mode needs a terminal. ' +
         'Run `blueprintr add <package>` or `blueprintr search <query>` instead.',
@@ -261,13 +249,8 @@ async function interactiveInstallSession(
   printWelcome(ecosystem, ecosystem.inspectProject(options.projectRoot, options));
 
   const packages = await searchUntilMatch(ecosystem, options);
-  if (!packages) return;
 
   const selected = await choosePackage(ecosystem, packages);
-  if (!selected) return;
-
-  const description = compactText(ecosystem.describePackage(selected), 120);
-  if (description) console.log(`  ${chalk.dim(description)}`);
 
   const plan = await ecosystem.prepareInstall(
     ecosystem.packageSpec(selected),
@@ -283,19 +266,6 @@ async function interactiveInstallSession(
     return;
   }
   if (await confirmInstall(plan)) await installWithProgress(plan);
-}
-
-export async function interactiveInstall(
-  ecosystem: InstallerAdapter<unknown>,
-  options: InstallOptions = {},
-): Promise<void> {
-  try {
-    await interactiveInstallSession(ecosystem, options);
-  } finally {
-    // prompts restores raw mode per question; pause stdin too so Node exits cleanly after the final prompt.
-    process.stdout.write('\u001B[?25h');
-    if (process.stdin.isTTY) process.stdin.pause();
-  }
 }
 
 export async function installFromCommand(
@@ -357,6 +327,10 @@ export function printActionHeading(registry: string, plan: ActionPlan): void {
 
 export function printSuccess(message: string): void {
   console.error(`${chalk.green('✔')} ${terminalText(message)}`);
+}
+
+export function printWarning(message: string): void {
+  console.error(`${chalk.yellow('!')} ${terminalText(message)}`);
 }
 
 export function printError(error: unknown): void {

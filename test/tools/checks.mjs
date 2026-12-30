@@ -5,7 +5,8 @@
  *
  * `audit` must fail in a project with a known problem and pass in one without, `why` must name
  * the package that pulled another one in, and `doctor` must find the tool. Needs the manager,
- * network access and, for tools with no audit of their own, osv-scanner.
+ * network access and, for tools with no audit of their own, osv-scanner. For the managers of
+ * JavaScript, `check` must find the problem in the lockfile and `upgrade --safe` must solve it.
  */
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -295,6 +296,11 @@ if (tool.why) {
   const { stdout, stderr } = expect(vulnerable, ['why', name], 0, '◆');
   const output = `${stdout}\n${stderr}`;
   assert.ok(output.includes(parent), `${id}: why ${name} did not name ${parent}\n${output}`);
+}
+if (tool.ecosystem === 'npm') {
+  expect(vulnerable, ['check', '--ci'], 1, 'mkdirp@0.5.1 › minimist@0.0.8');
+  expect(vulnerable, ['upgrade', '--safe'], 0, 'No known problems are left');
+  expect(vulnerable, ['check', '--ci'], 0, 'No known problems');
 }
 vulnerable.remove();
 
