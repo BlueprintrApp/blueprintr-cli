@@ -1,7 +1,8 @@
 name: Release
 
-# Publishes to npm when a GitHub release is published. npm trusts this workflow directly
-# (package settings on npmjs.com > Trusted publisher), so no token is stored.
+# Hands a version to npm when a GitHub release is published. It goes live when a maintainer
+# approves it on npm with a second factor. npm trusts this workflow directly (package settings
+# on npmjs.com > Trusted publisher), so no token is stored.
 on:
   release:
     types: [published]
@@ -22,4 +23,4 @@ jobs:
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
       - run: npm ci
       - run: npm run check
-      - run: npm publish
+      - run: npm stage publish
